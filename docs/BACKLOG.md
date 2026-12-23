@@ -2,14 +2,14 @@
 
 Updated 23 December 2026 · [How we work](DELIVERY.md)
 
-Ticket ids ending in `A` belong to the API developer and `W` to the Web developer. Only tickets marked Ready have a full specification. The rest are outlines, written up once their design is finished, so that they rest on decisions and not guesses.
+Ticket ids ending in `A` belong to the API developer and `W` to the Web developer. Only tickets listed under Now have a full specification. The rest are outlines, written up once their design is finished, so that they rest on decisions and not guesses.
 
 ## Now
 
 | Ticket | Developer | Status |
 |---|---|---|
-| [ENV-01A](tickets/ENV-01A.md) API skeleton | API | Ready |
-| [ENV-01W](tickets/ENV-01W.md) Web skeleton | Web | Ready |
+| [ENV-01A](tickets/ENV-01A.md) API skeleton | API | In progress |
+| [ENV-01W](tickets/ENV-01W.md) Web skeleton | Web | In progress |
 
 **Next for the leads:** ARCH-08, ARCH-06 and the identity part of ARCH-05, which unlock wave 1.
 

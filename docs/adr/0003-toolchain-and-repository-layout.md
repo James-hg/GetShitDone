@@ -46,6 +46,14 @@ The Java base package is `com.getshitdone`.
 
 Maven wins on being easy to explain. Changing later means rewriting one file.
 
+## Local ports
+
+| Service | Port | Why not the default |
+|---|---|---|
+| Web | 3100 | 3000 is often taken by another project |
+| API | 8080 | Default |
+| PostgreSQL | 5433 | A PostgreSQL installed on the machine uses 5432. Sharing that number could connect the API to the wrong database |
+
 ## Settings that matter
 
 - `spring.jpa.open-in-view=false`. Spring's default keeps the database session open while the response is written, which would let a controller run queries outside the transaction.

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Release | v0.1, wave 0 |
-| Status | Ready |
+| Status | In progress |
 | Lead | Opus 5.6 |
 | Implementer | Web developer, Sonnet 5.6 |
 | Depends on | Nothing |
@@ -18,7 +18,7 @@ Read first: [Architecture](../ARCHITECTURE.md) section 3, [ADR 0003](../adr/0003
 
 ## Before starting
 
-`node --version` reports 24. If not, stop and tell the lead.
+`node --version` reports 24. If not, run `nvm use 24`. If that fails, stop and tell the lead. Do not stop any process you did not start.
 
 ## In scope
 
@@ -27,7 +27,7 @@ Read first: [Architecture](../ARCHITECTURE.md) section 3, [ADR 0003](../adr/0003
 3. **Two routes.** `/` has the heading "Today" and `/calendar` has the heading "Calendar". A plain `nav` links them. Both work by keyboard.
 4. **Folders.** `src/app` holds routes only. `src/features/today` and `src/features/calendar` hold the page content.
 5. **Boundary lint rules.** `features/today` and `features/calendar` cannot import each other. `fetch` is banned everywhere except `src/api`, which does not exist yet.
-6. **Tests.** Vitest with Testing Library, and Playwright in both Chromium and WebKit.
+6. **Tests.** Vitest with Testing Library, and Playwright in both Chromium and WebKit. The app runs on port 3100 (ADR 0003, Local ports). Set Playwright's `reuseExistingServer` to `false`, so it can never test another project's server.
 7. **Prettier**, checked in CI.
 8. **CI.** On pull requests and pushes to `main` that touch `apps/web/**`, `contracts/**` or the workflow, run every command below on Node 24.
 9. **`apps/web/README.md`.** How to run and test. Half a page at most.
