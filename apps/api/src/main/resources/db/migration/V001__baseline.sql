@@ -1,0 +1,1 @@
+-- Baseline: creates nothing. It proves that Flyway runs. Tables arrive with the features that own them.

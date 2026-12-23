@@ -1,0 +1,29 @@
+# Local development database. Start it with: docker compose up -d --wait
+
+# Fixed, so every checkout folder uses the same container and volume.
+name: getshitdone
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: getshitdone
+      POSTGRES_USER: getshitdone
+      # For local use only. The port below is closed to other machines.
+      POSTGRES_PASSWORD: local-only-password
+    ports:
+      # 5433, because a PostgreSQL installed on the machine uses 5432.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      # PostgreSQL 18 images keep data under this folder, not under .../data as before.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # -h makes this use TCP. While initialising an empty volume, the image runs a
+      # temporary server that listens only on a socket and must not count as ready.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "getshitdone", "-d", "getshitdone"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres-data:
