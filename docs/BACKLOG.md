@@ -8,12 +8,14 @@ Ticket ids ending in `A` belong to the API developer and `W` to the Web develope
 
 | Ticket | Developer | Status |
 |---|---|---|
-| [ENV-01A](tickets/ENV-01A.md) API skeleton | API | Verified |
-| [ENV-01W](tickets/ENV-01W.md) Web skeleton | Web | Verified |
+| [ID-01A](tickets/ID-01A.md) Invitations and registration | API | In progress |
+| [ID-01W](tickets/ID-01W.md) Typed client and register screen | Web | In progress |
+| [ID-03A](tickets/ID-03A.md) Login and sessions | API | Waiting for ID-01A |
+| [ID-03W](tickets/ID-03W.md) Login screen and navigation | Web | Waiting for ID-01W |
 
-Wave 0 is complete. On 27 December 2026 both apps ran together from a fresh clone.
+Wave 0 is complete ([ENV-01A](tickets/ENV-01A.md), [ENV-01W](tickets/ENV-01W.md)). On 27 December 2026 both apps ran together from a fresh clone.
 
-**Next for the leads:** ARCH-08, ARCH-06 and the identity part of ARCH-05, which unlock wave 1.
+**Next for the leads:** ARCH-07 and ARCH-12, which unlock wave 2.
 
 ## Waves
 
@@ -22,7 +24,7 @@ Within a wave the two columns run in parallel. Tickets in one column run in orde
 | Wave | API developer | Web developer | Design needed first |
 |---|---|---|---|
 | 0 Skeletons | ENV-01A | ENV-01W | ARCH-01, ARCH-03 (done) |
-| 1 Accounts | ID-01A | ID-01W | ARCH-05 for identity, ARCH-06, ARCH-08 |
+| 1 Accounts | ID-01A, ID-03A | ID-01W, ID-03W | [Wave 1 design](design/wave-1-accounts.md) (done) |
 | 2 Settings | PREF-01A | PREF-01W | ARCH-07, ARCH-12 |
 | 3 First event | CAL-01A, CAL-02A | CAL-01W, CAL-02W | ARCH-02, ARCH-04, ARCH-14 |
 | 4 Everyday editing | CAL-03A, CAL-08A | CAL-03W, CAL-07W | Undo and conflict design |
@@ -55,11 +57,13 @@ ARCH-09, ARCH-10, ARCH-11 and ARCH-13 are settled a part at a time inside the ti
 |---|---|---|
 | ENV-01A | Backend that starts, migrates an empty database and enforces boundaries in CI | None |
 | ENV-01W | Frontend that builds, with lint, tests and CI | None |
-| ID-01A | Invitations, registration, login, logout, sessions, CSRF, error format, boundary rules 8 to 10 | ENV-01A |
-| ID-01W | Register and login screens, typed client, app navigation | ENV-01W |
-| PREF-01A | Account zone, default settings, categories | ID-01A |
-| PREF-01W | Settings page for zone and categories | ID-01W |
-| OPS-01 | First deployment to the real domains. Leads and James | ID-01A, ID-01W |
+| ID-01A | Invitations, registration, CSRF, error format, boundary rules 8 to 10 | ENV-01A |
+| ID-03A | Login, logout, sessions, `GET /me` | ID-01A |
+| ID-01W | Typed client, forwarding to the API, register screen | ENV-01W |
+| ID-03W | Login, logout, signed-out handling, app navigation | ID-01W |
+| PREF-01A | Account zone (added to registration), default settings, categories | ID-03A |
+| PREF-01W | Settings page for zone and categories, zone when registering | ID-03W |
+| OPS-01 | First deployment to the real domains. Leads and James | ID-03A, ID-03W |
 | CAL-01A | Create and read one timed event | PREF-01A |
 | CAL-02A | Occurrences in a date range | CAL-01A |
 | CAL-01W | Create-event form | PREF-01W |
@@ -80,14 +84,14 @@ ARCH-09, ARCH-10, ARCH-11 and ARCH-13 are settled a part at a time inside the ti
 | FEED-01W | Create, rotate and revoke the subscription | PREF-01W |
 | ONB-01A | First-run progress | PREF-02A |
 | ONB-01W | First-run setup screens | PREF-02W |
-| ID-02A | Account deletion, log out everywhere | FEED-01A |
-| ID-02W | The same in the interface | ID-01W |
+| ID-02A | Account deletion, log out everywhere, password reset link, disabling an account | FEED-01A |
+| ID-02W | The same in the interface | ID-03W |
 | PWA-01W | Installable app, including iPhone. *Independent* | OPS-01 |
 | OPS-02 | Backup, restore and rollback rehearsal. Leads | OPS-01 |
 | QA-01 | iPhone and accessibility testing. Leads and James | All of the above |
 | REL-01 | v0.1 release | QA-01, OPS-02 |
 
-**OPS-01 comes early on purpose.** Login cookies across two real subdomains and the free hosting limits are the assumptions most likely to be wrong. James will need to create the hosting accounts and change DNS, since leads cannot do either.
+**OPS-01 comes early on purpose.** Whether login cookies survive forwarding between two hosts and the free hosting limits are the assumptions most likely to be wrong. James will need to create the hosting accounts and change DNS, since leads cannot do either.
 
 ## Coverage of the 16 Foundation groups
 
@@ -100,8 +104,8 @@ ARCH-09, ARCH-10, ARCH-11 and ARCH-13 are settled a part at a time inside the ti
 | 5 Categories and colors | PREF-01A, PREF-01W |
 | 6 Work and Free Blocks | CAL-03A, CAL-03W |
 | 7 Today | CAL-02A, CAL-02W |
-| 8 Persistent login | ID-01A, ID-01W |
-| 9 Persistence and isolation | ID-01A, PREF-01A, OPS-02 |
+| 8 Persistent login | ID-03A, ID-03W |
+| 9 Persistence and isolation | ID-03A, PREF-01A, OPS-02 |
 | 10 Installed PWA | PWA-01W, QA-01 |
 | 11 Reminders and checklists | CAL-06A, CAL-06W |
 | 12 Manual travel | CAL-06A, CAL-06W |

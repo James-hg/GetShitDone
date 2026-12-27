@@ -1,7 +1,7 @@
 # Calendar Foundation · CF-06 and CF-07
 Logical design baseline · 17 December 2026 · No endpoints or migrations implemented
 
-> **Amended 23 December 2026 by [ADR 0002](adr/0002-local-time-is-the-record.md).** Requests send local time and zone, not offset timestamps, and the creation example below uses an outdated Vancouver offset. ARCH-06 will replace this contract with `contracts/openapi.yaml`.
+> **Amended 23 December 2026 by [ADR 0002](adr/0002-local-time-is-the-record.md).** Requests send local time and zone, not offset timestamps, and the creation example below uses an outdated Vancouver offset. [`contracts/openapi.yaml`](../contracts/openapi.yaml) replaces this contract one feature at a time, starting with accounts. Where they differ, that file is right.
 
 ## Database validation
 
