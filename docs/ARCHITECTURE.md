@@ -6,7 +6,7 @@ ARCH-01 · v0.1 Calendar Foundation · **Status: accepted by James** · 23 Decem
 |---|---|
 | Design | Accepted. Reasons are in [ADR 0001](adr/0001-module-and-dependency-boundaries.md). Time handling follows [ADR 0002](adr/0002-local-time-is-the-record.md) |
 | Implementation | Two running skeletons. No modules or features yet |
-| Verification | `SourceTime` and `TimedRange` were compiled and run in scratch files. Boundary rules 1 to 6 run in CI |
+| Verification | Boundary rules 1 to 6 and the clock-rule test run in CI. `SourceTime` and `TimedRange` have only been tried in scratch files |
 
 The Java base package is `com.getshitdone`. Versions and repository layout are in [ADR 0003](adr/0003-toolchain-and-repository-layout.md).
 
@@ -91,7 +91,7 @@ Nothing else enters `shared` until two modules need it.
 - Components call a typed API client and never call `fetch` directly.
 - Today and Calendar both use one `occurrences` query module and never import each other.
 - After an edit, every cached window containing the affected dates is refetched.
-- The session cookie is host-only on the API host, so the Next.js server never receives it. All private data must therefore be fetched in the browser, not in server components. ARCH-07 builds on this.
+- The browser reaches the API through the web app's own address ([ADR 0004](adr/0004-one-origin-for-web-and-api.md)). Private data is still fetched only in the browser, never in server components, so that it cannot end up in a cached page.
 
 ## 4. Walkthrough: create one timed event
 
@@ -223,12 +223,13 @@ The one read path for Today, Calendar and the feed, and `calendar`'s first publi
 
 ```java
 @Transactional
-public OwnerId register(RegisterCommand command) {
-    OwnerId owner = accounts.createInvited(...);      // identity: uses the invitation exactly once
+public AccountSummary register(RegisterCommand command) {
+    AccountSummary account = accounts.createInvited(...);  // identity: uses the invitation exactly once
+    OwnerId owner = account.id();
     preferences.createDefaults(owner, command.zone());
     categories.createDefaults(owner);                 // calendar
     progress.insert(OnboardingProgress.start(owner));
-    return owner;
+    return account;
 }
 ```
 
@@ -281,13 +282,13 @@ Rules 1 to 6 are enforced since ENV-01A. Rule 7 arrives with the first such repo
 **Decided by James**
 
 - 23 December 2026: ARCH-01 accepted, including separate domain and JPA classes.
+- 27 December 2026: the [wave 1 design](design/wave-1-accounts.md) for accounts, and one origin for web and API.
 - 23 December 2026: a saved 09:00 lecture stays at 09:00 local time when clock rules change. [ADR 0002](adr/0002-local-time-is-the-record.md).
 
 **For later design tickets**
 
 | Question | Ticket |
 |---|---|
-| Types for timed, point and all-day items. How several field errors are collected at once | ARCH-02 |
+| Types for timed, point and all-day items | ARCH-02 |
 | UUID version, cascade details, columns and index for local-time range queries | ARCH-05 |
 | Retry key retention, simultaneous requests, replay after an edit, local-time field names | ARCH-06 |
-| What the session stores, and how `@CurrentOwner` reads it | ARCH-08 |

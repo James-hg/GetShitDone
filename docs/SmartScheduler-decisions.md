@@ -11,6 +11,8 @@ This file is the living register. Later entries override the text below.
 |---|---|---|
 | 23 Dec 2026 | **ARCH-01 accepted by James.** Five modules, layer rules and boundary tests | [ADR 0001](adr/0001-module-and-dependency-boundaries.md) |
 | 23 Dec 2026 | **Accepted by James:** a saved 09:00 item stays at 09:00 local time when clock rules change. Amends "retaining source IANA zone and instant" in P07, P09, P12/P12a | [ADR 0002](adr/0002-local-time-is-the-record.md) |
+| 27 Dec 2026 | **Accepted by James:** wave 1 design for invitations, login and sessions. Replaces `GET /auth/csrf`, and adds password reset by one-time link to ID-02 | [Design](design/wave-1-accounts.md) |
+| 27 Dec 2026 | **Accepted by James:** the browser reaches the API through the web app's address. Amends the cookie host in CF-07 and MVP-16 | [ADR 0004](adr/0004-one-origin-for-web-and-api.md) |
 | 23 Dec 2026 | Lead decision: toolchain and repository layout (ARCH-03) | [ADR 0003](adr/0003-toolchain-and-repository-layout.md) |
 | 23 Dec 2026 | **Set by James:** two Sonnet 5.6 developers. Opus 5.6 and Astra 6.3 are the technical leads. Commits credit James only | [Delivery](DELIVERY.md) |
 
