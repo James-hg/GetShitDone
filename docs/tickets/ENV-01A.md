@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Release | v0.1, wave 0 |
-| Status | In progress |
+| Status | Verified |
 | Lead | Opus 5.6 |
 | Implementer | API developer, Sonnet 5.6 |
 | Depends on | Nothing |
@@ -24,7 +24,7 @@ Read first: [Architecture](../ARCHITECTURE.md) sections 1, 2 and 7, [ADR 0003](.
 
 ## In scope
 
-1. **Project.** Maven wrapper, Java 25, Spring Boot 4.2.1, base package `com.getshitdone`. Dependencies: the Boot starters for Web MVC, Data JPA, Flyway, Actuator and test, the PostgreSQL driver, Boot's Testcontainers support, the Testcontainers PostgreSQL module, and `com.tngtech.archunit:archunit:1.5.1`. Use Boot's Flyway starter: in Boot 4, `flyway-core` alone does not run migrations.
+1. **Project.** Maven wrapper, Java 25, Spring Boot 4.2.1, base package `com.getshitdone`. Dependencies: the Boot starters for Web MVC, Data JPA, Flyway, Actuator and test, the PostgreSQL driver, Flyway's PostgreSQL module (`flyway-database-postgresql`, which the starter omits), Boot's Testcontainers support, the Testcontainers PostgreSQL module, and `com.tngtech.archunit:archunit:1.5.1`. Use Boot's Flyway starter: in Boot 4, `flyway-core` alone does not run migrations.
 2. **Database.** `compose.yaml` runs PostgreSQL 18 with a named volume and a health check, published on `127.0.0.1:5433`, not 5432 (ADR 0003, Local ports). Its password is for local use only.
 3. **Configuration.** Set `open-in-view=false` and `ddl-auto=validate`. Read the connection from Spring's standard `SPRING_DATASOURCE_*` variables, defaulting to the Compose database on port 5433. Expose only the Actuator health endpoint.
 4. **First migration.** `V001__baseline.sql` contains only a comment. It proves that Flyway runs. Tables arrive with the features that own them.

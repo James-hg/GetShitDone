@@ -5,8 +5,8 @@ ARCH-01 · v0.1 Calendar Foundation · **Status: accepted by James** · 23 Decem
 | Track | State |
 |---|---|
 | Design | Accepted. Reasons are in [ADR 0001](adr/0001-module-and-dependency-boundaries.md). Time handling follows [ADR 0002](adr/0002-local-time-is-the-record.md) |
-| Implementation | None. No application code exists |
-| Verification | `SourceTime` and `TimedRange` were compiled and run in scratch files. The boundary tests in section 7 have not been run |
+| Implementation | Two running skeletons. No modules or features yet |
+| Verification | `SourceTime` and `TimedRange` were compiled and run in scratch files. Boundary rules 1 to 6 run in CI |
 
 The Java base package is `com.getshitdone`. Versions and repository layout are in [ADR 0003](adr/0003-toolchain-and-repository-layout.md).
 
@@ -249,37 +249,22 @@ ArchUnit runs with the ordinary unit tests, so a forbidden import fails CI.
 | 5 | Modules contain no cycles, and only the arrows in section 1 exist |
 | 6 | `domain` never calls `now()` or `randomUUID()`. Both are passed in |
 | 7 | Repository lookups in `calendar` and `preferences` take `OwnerId` first |
+| 8 | From Spring, `application` uses only `@Service` and `@Transactional`. It uses no HTTP types |
+| 9 | A module's root package does not depend on its own sub-packages, Spring or JPA |
+| 10 | `infrastructure` never depends on `web` |
 
 Each rule is paired with a deliberately bad class to prove it can fail. Otherwise a mistyped package name could leave a rule checking nothing.
 
-```java
-static final ArchRule DOMAIN_IS_PLAIN_JAVA = classes()
-    .that().resideInAPackage("..domain..")
-    .should().onlyDependOnClassesThat()
-    .resideInAnyPackage("java.lang..", "java.time..", "java.util..", "..domain..", "..shared");
+The rules are in `ArchitectureRules`, and the bad classes are under `apps/api/src/test/java/archfixtures`.
 
-static final ArchRule WEB_AVOIDS_PERSISTENCE = noClasses()
-    .that().resideInAPackage("..web..")
-    .should().dependOnClassesThat()
-    .resideInAnyPackage("..infrastructure..", "org.springframework.data..", "jakarta.persistence..");
+Two lessons from building them:
 
-@Test void productionCodeObeysTheRules() {
-    DOMAIN_IS_PLAIN_JAVA.check(productionClasses);
-    WEB_AVOIDS_PERSISTENCE.check(productionClasses);
-}
-
-// Test fixtures: a domain class annotated @Component, and a controller holding a JpaRepository.
-@Test void springInDomainIsCaught() {
-    assertTrue(DOMAIN_IS_PLAIN_JAVA.evaluate(classesFrom(SpringAwareItem.class)).hasViolation());
-}
-@Test void controllerUsingJpaRepositoryIsCaught() {
-    assertTrue(WEB_AVOIDS_PERSISTENCE.evaluate(classesFrom(ShortcutController.class)).hasViolation());
-}
-```
+- Patterns name our own packages. A bare `..domain..` also matches `org.springframework.data.domain`, which would let a Spring class into `domain`.
+- Rules 2 and 3 ban Spring Data and Hibernate as well as JPA. Banning JPA alone let a use case hold a `JpaRepository`.
 
 ArchUnit fails a rule that matches no classes, so the production checks allow an empty match until each layer exists. The bad classes still prove the rules work.
 
-Not yet run. Getting these green, with both bad classes caught, is an acceptance item for ENV-01.
+Rules 1 to 6 are enforced since ENV-01A. Rule 7 arrives with the first such repository, and rules 8 to 10 with ID-01A.
 
 ## 8. Problems found in the handoff
 
