@@ -1,0 +1,73 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { api } from "./client";
+
+let sent: Request[] = [];
+
+beforeEach(() => {
+  sent = [];
+  vi.stubGlobal("fetch", async (request: Request) => {
+    sent.push(request);
+    // Like the API: a GET sets the cookie, even while refusing the request.
+    if (request.method === "GET") {
+      document.cookie = "csrf=from-get-me";
+      return new Response("{}", { status: 401 });
+    }
+    return new Response(null, { status: 204 });
+  });
+});
+
+afterEach(() => {
+  document.cookie = "csrf=; max-age=0";
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const calls = () =>
+  sent.map((request) => `${request.method} ${new URL(request.url).pathname}`);
+const header = () => sent.at(-1)?.headers.get("X-XSRF-TOKEN");
+
+test("copies the local CSRF cookie into the header", async () => {
+  document.cookie = "csrf=abc==";
+
+  await api.POST("/auth/logout");
+
+  expect(calls()).toEqual(["POST /api/v1/auth/logout"]);
+  expect(header()).toBe("abc==");
+});
+
+test.each([
+  ["__Host-csrf=secure", "secure"],
+  ["csrf=plain; __Host-csrf=secure", "secure"],
+  ["other=1; csrf=plain", "plain"],
+])("reads the token from the cookies %j", async (cookies, token) => {
+  // jsdom refuses to store a __Host- cookie over http, so fake the getter.
+  vi.spyOn(document, "cookie", "get").mockReturnValue(cookies);
+
+  await api.POST("/auth/logout");
+
+  expect(header()).toBe(token);
+});
+
+test("calls GET /me first when there is no cookie", async () => {
+  await api.POST("/auth/logout");
+
+  expect(calls()).toEqual(["GET /api/v1/me", "POST /api/v1/auth/logout"]);
+  expect(header()).toBe("from-get-me");
+});
+
+test.each(["put", "patch", "delete"])("protects %s too", async (method) => {
+  document.cookie = "csrf=abc";
+  // The contract has no such operation yet, so the types do not offer one.
+  const request = api.request as (m: string, path: string) => Promise<unknown>;
+
+  await request(method, "/me");
+
+  expect(header()).toBe("abc");
+});
+
+test("leaves a GET alone", async () => {
+  await api.GET("/me");
+
+  expect(calls()).toEqual(["GET /api/v1/me"]);
+  expect(header()).toBeNull();
+});
