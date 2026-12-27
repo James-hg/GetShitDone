@@ -1,6 +1,6 @@
 # Backlog · v0.1 Calendar Foundation
 
-Updated 23 December 2026 · [How we work](DELIVERY.md)
+Updated 27 December 2026 · [How we work](DELIVERY.md)
 
 Ticket ids ending in `A` belong to the API developer and `W` to the Web developer. Only tickets listed under Now have a full specification. The rest are outlines, written up once their design is finished, so that they rest on decisions and not guesses.
 
@@ -8,8 +8,10 @@ Ticket ids ending in `A` belong to the API developer and `W` to the Web develope
 
 | Ticket | Developer | Status |
 |---|---|---|
-| [ENV-01A](tickets/ENV-01A.md) API skeleton | API | In progress |
-| [ENV-01W](tickets/ENV-01W.md) Web skeleton | Web | In progress |
+| [ENV-01A](tickets/ENV-01A.md) API skeleton | API | Verified |
+| [ENV-01W](tickets/ENV-01W.md) Web skeleton | Web | Verified |
+
+Wave 0 is complete. On 27 December 2026 both apps ran together from a fresh clone.
 
 **Next for the leads:** ARCH-08, ARCH-06 and the identity part of ARCH-05, which unlock wave 1.
 
@@ -53,7 +55,7 @@ ARCH-09, ARCH-10, ARCH-11 and ARCH-13 are settled a part at a time inside the ti
 |---|---|---|
 | ENV-01A | Backend that starts, migrates an empty database and enforces boundaries in CI | None |
 | ENV-01W | Frontend that builds, with lint, tests and CI | None |
-| ID-01A | Invitations, registration, login, logout, sessions, CSRF, error format | ENV-01A |
+| ID-01A | Invitations, registration, login, logout, sessions, CSRF, error format, boundary rules 8 to 10 | ENV-01A |
 | ID-01W | Register and login screens, typed client, app navigation | ENV-01W |
 | PREF-01A | Account zone, default settings, categories | ID-01A |
 | PREF-01W | Settings page for zone and categories | ID-01W |

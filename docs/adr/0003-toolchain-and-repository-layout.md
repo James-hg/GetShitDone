@@ -32,6 +32,7 @@ Each app builds alone with its own tool. There is no root build and no workspace
 | **TypeScript** | **5.9.3, not the newest** | `openapi-typescript` accepts only version 5, and `typescript-eslint` accepts nothing from 6.1 up. npm would install 7.1.2 by default |
 | Web tests | Vitest and Playwright | Playwright also runs WebKit, the engine behind iPhone browsers |
 | Packages | npm | Included with Node. One app does not need more |
+| ESLint | 9, although it is no longer supported | The plugins inside Next.js 16.5.3's lint configuration do not accept version 10. Revisit at the next Next.js upgrade |
 | Formatting | Spotless for Java, Prettier for web | Reviews then show only real changes |
 
 The Java base package is `com.getshitdone`.
@@ -50,7 +51,7 @@ Maven wins on being easy to explain. Changing later means rewriting one file.
 
 | Service | Port | Why not the default |
 |---|---|---|
-| Web | 3100 | 3000 is often taken by another project |
+| Web | 4310 | 3000 and 3100 are both used by other projects on James's Mac |
 | API | 8080 | Default |
 | PostgreSQL | 5433 | A PostgreSQL installed on the machine uses 5432. Sharing that number could connect the API to the wrong database |
 
