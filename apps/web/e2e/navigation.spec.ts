@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { tabKey } from "./tab-key";
 
 test("opens on Today", async ({ page }) => {
   await page.goto("/");
@@ -14,11 +15,7 @@ const journeys = [
 
 for (const { from, presses, link, url } of journeys) {
   test(`reaches ${link} by keyboard`, async ({ page, browserName }) => {
-    // Safari on macOS skips links on Tab unless Option is held.
-    const tab =
-      browserName === "webkit" && process.platform === "darwin"
-        ? "Alt+Tab"
-        : "Tab";
+    const tab = tabKey(browserName);
     await page.goto(from);
 
     for (let press = 0; press < presses; press++) {
