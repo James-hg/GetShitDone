@@ -24,7 +24,7 @@ Read first: [Wave 1 design](../design/wave-1-accounts.md), [`contracts/openapi.y
 5. **`POST /auth/register`**, as in the contract.
 6. **The invite command.**
 7. **Migrations.** `V002__identity.sql`: `users`, `allowed_accounts`. `V003__onboarding.sql`: `onboarding_progress`.
-8. **Boundary rules 8 to 10**, each with a bad example. Also extend rule 6 to `new Date()`, `System.currentTimeMillis()` and `Clock.system*()`.
+8. **Boundary rules 8 to 10**, each with a bad example. Also extend rule 6 to `new Date()`, `System.currentTimeMillis()`, `Clock.system*()`, and creating a `SecureRandom` (`new`, `getInstance` or `getInstanceStrong`). Let rule 1 accept exactly the JDK classes named in Architecture section 7, not their packages.
 9. **A `local` profile.** See below.
 
 **New dependencies allowed:** `spring-boot-starter-security`, and the test starters `spring-boot-starter-security-test` and `spring-boot-starter-webmvc-test`, all without a version. Ask before adding any other.
@@ -107,7 +107,7 @@ Automate all of these. Database cases run on PostgreSQL.
 | 14 | A full invitation and registration | Logs are captured | They contain neither password nor token |
 | 15 | No `local` profile | The CSRF cookie is set | It is named `__Host-csrf`, with `Secure`, `Path=/`, `SameSite=Lax` and no `Domain` |
 | 16 | An address invited twice | The first link is used | 422. The second link works |
-| 17 | Each new boundary rule | Its bad example is checked | A violation is reported |
+| 17 | Each new or changed boundary rule | Its bad example is checked | A violation is reported. For rule 1, another `java.security` class is refused |
 
 By hand: run the invite command against the Compose database, register with the link's token using `curl`, and include the output with the token removed.
 

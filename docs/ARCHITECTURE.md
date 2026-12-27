@@ -69,7 +69,7 @@ The handoff calls the HTTP layer "API". It is named `web` here because "API" cou
 | Module root | `java.*`, `shared` | Its own sub-packages, Spring, JPA |
 | `web` | Own `application`, own `domain` for reading, `shared`, Spring Web | `infrastructure`, JPA |
 | `application` | Own `domain`, own root, permitted module roots, `shared`, Spring's `@Service` and `@Transactional` | `web`, `infrastructure`, JPA, HTTP types |
-| `domain` | `java.lang`, `java.time`, `java.util`, own `domain`, `shared` | Spring, JPA, HTTP, every other layer |
+| `domain` | `java.lang`, `java.time`, `java.util`, a few named JDK classes (section 7), own `domain`, `shared` | Spring, JPA, HTTP, every other layer |
 | `infrastructure` | Own `application` and `domain`, `shared`, JPA, Spring Data | `web` |
 
 `domain.recurrence` must not import item classes. It turns a rule and a window into dates and knows nothing else, so it can be tested alone.
@@ -243,12 +243,12 @@ ArchUnit runs with the ordinary unit tests, so a forbidden import fails CI.
 
 | # | Rule |
 |---|---|
-| 1 | `domain` depends only on the packages listed in section 2 |
+| 1 | `domain` depends only on what section 2 lists. The named JDK classes are `SecureRandom`, `MessageDigest`, `NoSuchAlgorithmException`, `Normalizer`, `Charset` and `StandardCharsets` |
 | 2 | `web` never depends on `infrastructure`, Spring Data or JPA |
 | 3 | `application` never depends on `web`, `infrastructure` or JPA |
 | 4 | Other modules may use only a module's root package |
 | 5 | Modules contain no cycles, and only the arrows in section 1 exist |
-| 6 | `domain` never calls `now()` or `randomUUID()`. Both are passed in |
+| 6 | `domain` never calls `now()` or `randomUUID()`, and never creates a `SecureRandom`. All are passed in |
 | 7 | Repository lookups in `calendar` and `preferences` take `OwnerId` first |
 | 8 | From Spring, `application` uses only `@Service` and `@Transactional`. It uses no HTTP types |
 | 9 | A module's root package does not depend on its own sub-packages, Spring or JPA |

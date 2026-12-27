@@ -143,7 +143,7 @@ The web app decides what to do from `code`, never from the wording. The same `re
 |---|---|
 | `EmailAddress.of(String)` | Domain. Trims, lowercases and checks shape. The only place an email is normalized |
 | `InvitationToken.generate(SecureRandom)` and `digest()` | Domain. `toString` is redacted |
-| `InvitationService.invite(EmailAddress)` → link | Operator command only. Refuses an address that already has an account |
+| `InvitationService.invite(EmailAddress)` → `InvitationToken` | Operator command only, which builds the link. Refuses an address that already has an account |
 | `AccountCreation.createInvited(NewAccount)` → `AccountSummary` | `identity`'s public interface. Must run inside the caller's transaction. Claims, hashes, inserts |
 | `RegisterAccountService.register(RegisterCommand)` → `AccountSummary` | `onboarding`. Opens the transaction |
 | `SignInService.signIn(EmailAddress, String password)` → `Account` | Checks limits and password. No transaction, so no database connection is held during the slow hash. Knows nothing about cookies |

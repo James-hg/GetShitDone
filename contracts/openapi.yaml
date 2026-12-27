@@ -12,6 +12,9 @@ info:
       `__Host-csrf`, or `csrf` in local development.
     - Failures use `application/problem+json`. Decide what to do from `code`, never from the wording.
     - Any operation can also return 400 `MALFORMED_REQUEST`, 403 `CSRF_INVALID` or 500 `INTERNAL`.
+      An unsupported `Content-Type` or `Accept` header is also `MALFORMED_REQUEST`.
+    - An unknown path returns 404 `NOT_FOUND`, and a wrong method 405 `METHOD_NOT_ALLOWED`. Without a
+      session, both return 401 `UNAUTHENTICATED` instead.
     - Every response has an `X-Request-Id` header. Failures repeat it as `requestId`.
 servers:
   - url: /api/v1
