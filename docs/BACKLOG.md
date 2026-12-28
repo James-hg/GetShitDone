@@ -1,6 +1,6 @@
 # Backlog · v0.1 Calendar Foundation
 
-Updated 27 December 2026 · [How we work](DELIVERY.md)
+Updated 28 December 2026 · [How we work](DELIVERY.md)
 
 Ticket ids ending in `A` belong to the API developer and `W` to the Web developer. Only tickets listed under Now have a full specification. The rest are outlines, written up once their design is finished, so that they rest on decisions and not guesses.
 
@@ -8,12 +8,14 @@ Ticket ids ending in `A` belong to the API developer and `W` to the Web develope
 
 | Ticket | Developer | Status |
 |---|---|---|
-| [ID-01A](tickets/ID-01A.md) Invitations and registration | API | In progress |
-| [ID-01W](tickets/ID-01W.md) Typed client and register screen | Web | In progress |
-| [ID-03A](tickets/ID-03A.md) Login and sessions | API | Waiting for ID-01A |
-| [ID-03W](tickets/ID-03W.md) Login screen and navigation | Web | Waiting for ID-01W |
+| [ID-01A](tickets/ID-01A.md) Invitations and registration | API | Verified |
+| [ID-01W](tickets/ID-01W.md) Typed client and register screen | Web | Verified |
+| [ID-03A](tickets/ID-03A.md) Login and sessions | API | Ready |
+| [ID-03W](tickets/ID-03W.md) Login screen and navigation | Web | Ready |
 
 Wave 0 is complete ([ENV-01A](tickets/ENV-01A.md), [ENV-01W](tickets/ENV-01W.md)). On 27 December 2026 both apps ran together from a fresh clone.
+
+The first half of wave 1 is complete. On 28 December 2026 real invitation links created accounts through the web app, the API and PostgreSQL, in Chromium and WebKit.
 
 **Next for the leads:** ARCH-07 and ARCH-12, which unlock wave 2.
 
@@ -63,7 +65,7 @@ ARCH-09, ARCH-10, ARCH-11 and ARCH-13 are settled a part at a time inside the ti
 | ID-03W | Login, logout, signed-out handling, app navigation | ID-01W |
 | PREF-01A | Account zone (added to registration), default settings, categories | ID-03A |
 | PREF-01W | Settings page for zone and categories, zone when registering | ID-03W |
-| OPS-01 | First deployment to the real domains. Leads and James | ID-03A, ID-03W |
+| OPS-01 | First deployment to the real domains. Also checks how long forwarding waits for a sleeping API, and whether production should ignore the plain `csrf` cookie. Leads and James | ID-03A, ID-03W |
 | CAL-01A | Create and read one timed event | PREF-01A |
 | CAL-02A | Occurrences in a date range | CAL-01A |
 | CAL-01W | Create-event form | PREF-01W |
@@ -80,7 +82,7 @@ ARCH-09, ARCH-10, ARCH-11 and ARCH-13 are settled a part at a time inside the ti
 | CAL-06W | The same in the interface | CAL-05W |
 | PREF-02A | Working week, extra hours, sleep | PREF-01A |
 | PREF-02W | The same in the interface | PREF-01W |
-| FEED-01A | Private Apple Calendar feed | CAL-05A |
+| FEED-01A | Private Apple Calendar feed. Failure logs include the path, so the feed's secret address must be kept out of them | CAL-05A |
 | FEED-01W | Create, rotate and revoke the subscription | PREF-01W |
 | ONB-01A | First-run progress | PREF-02A |
 | ONB-01W | First-run setup screens | PREF-02W |

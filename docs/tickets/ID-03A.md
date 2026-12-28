@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Release | v0.1, wave 1 |
-| Status | Specified. Ready once ID-01A is merged |
+| Status | Ready |
 | Lead | Opus 5.6 |
 | Implementer | API developer, Sonnet 5.6 |
 | Depends on | ID-01A |
@@ -41,6 +41,7 @@ Log out everywhere, account deletion, password reset, disabling accounts (all ID
 ## Rules that are easy to miss
 
 - **Unknown address:** compare against a fixed dummy hash, so that it takes as long as a wrong password.
+- **Convert the password to Unicode NFC before comparing it**, as `NewPassword` does when registering. Otherwise some accented passwords fail on some devices. Test one. Do not apply the length rules at login.
 - **A malformed email at login** returns `BAD_CREDENTIALS`, not a field error.
 - **The session holds only Spring's and the JDK's own types.** The principal is the account id as a `String`, with no credentials.
 - **Cookie lifetime is 90 days**, longer than the 30 day unused limit. The design explains why.

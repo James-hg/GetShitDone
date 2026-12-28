@@ -5,8 +5,8 @@ ARCH-01 · v0.1 Calendar Foundation · **Status: accepted by James** · 23 Decem
 | Track | State |
 |---|---|
 | Design | Accepted. Reasons are in [ADR 0001](adr/0001-module-and-dependency-boundaries.md). Time handling follows [ADR 0002](adr/0002-local-time-is-the-record.md) |
-| Implementation | Two running skeletons. No modules or features yet |
-| Verification | Boundary rules 1 to 6 and the clock-rule test run in CI. `SourceTime` and `TimedRange` have only been tried in scratch files |
+| Implementation | Registration by invitation, in `identity` and `onboarding`. Nothing else yet |
+| Verification | Boundary rules 1 to 6, 8 to 10 and the clock-rule test run in CI. `SourceTime` and `TimedRange` have only been tried in scratch files |
 
 The Java base package is `com.getshitdone`. Versions and repository layout are in [ADR 0003](adr/0003-toolchain-and-repository-layout.md).
 
@@ -67,7 +67,7 @@ The handoff calls the HTTP layer "API". It is named `web` here because "API" cou
 | Layer | May import | Must not import |
 |---|---|---|
 | Module root | `java.*`, `shared` | Its own sub-packages, Spring, JPA |
-| `web` | Own `application`, own `domain` for reading, `shared`, Spring Web | `infrastructure`, JPA |
+| `web` | Own `application`, own `domain` for reading, public types of modules it may use (section 1), `shared`, Spring Web | `infrastructure`, JPA |
 | `application` | Own `domain`, own root, permitted module roots, `shared`, Spring's `@Service` and `@Transactional` | `web`, `infrastructure`, JPA, HTTP types |
 | `domain` | `java.lang`, `java.time`, `java.util`, a few named JDK classes (section 7), own `domain`, `shared` | Spring, JPA, HTTP, every other layer |
 | `infrastructure` | Own `application` and `domain`, `shared`, JPA, Spring Data | `web` |
@@ -228,7 +228,7 @@ public AccountSummary register(RegisterCommand command) {
     OwnerId owner = account.id();
     preferences.createDefaults(owner, command.zone());
     categories.createDefaults(owner);                 // calendar
-    progress.insert(OnboardingProgress.start(owner));
+    progress.insert(owner);
     return account;
 }
 ```
@@ -250,7 +250,7 @@ ArchUnit runs with the ordinary unit tests, so a forbidden import fails CI.
 | 5 | Modules contain no cycles, and only the arrows in section 1 exist |
 | 6 | `domain` never calls `now()` or `randomUUID()`, and never creates a `SecureRandom`. All are passed in |
 | 7 | Repository lookups in `calendar` and `preferences` take `OwnerId` first |
-| 8 | From Spring, `application` uses only `@Service` and `@Transactional`. It uses no HTTP types |
+| 8 | From Spring, `application` uses only `@Service` and `@Transactional`, with that annotation's own `Propagation` and `Isolation`. It uses no HTTP types |
 | 9 | A module's root package does not depend on its own sub-packages, Spring or JPA |
 | 10 | `infrastructure` never depends on `web` |
 
@@ -265,7 +265,7 @@ Two lessons from building them:
 
 ArchUnit fails a rule that matches no classes, so the production checks allow an empty match until each layer exists. The bad classes still prove the rules work.
 
-Rules 1 to 6 are enforced since ENV-01A. Rule 7 arrives with the first such repository, and rules 8 to 10 with ID-01A.
+Rules 1 to 6 are enforced since ENV-01A, and rules 8 to 10 since ID-01A. Rule 7 arrives with the first such repository.
 
 ## 8. Problems found in the handoff
 
