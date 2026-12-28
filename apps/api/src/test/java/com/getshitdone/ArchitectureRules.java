@@ -5,6 +5,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.AccessTarget.CodeUnitAccessTarget;
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -19,7 +20,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * Rules 1 to 6 of docs/ARCHITECTURE.md, section 7. ArchitectureTest shows that each one can fail.
+ * The rules of docs/ARCHITECTURE.md, section 7, except rule 7, which arrives with the first
+ * owner-scoped repository. ArchitectureTest shows that each one can fail.
  *
  * <p>Our packages are written as {@code ..getshitdone..}. A bare {@code ..domain..} would also
  * match library packages such as {@code org.springframework.data.domain}.
@@ -39,6 +41,28 @@ final class ArchitectureRules {
     "org.springframework.orm.."
   };
 
+  /** The only classes outside java.lang, java.time and java.util that domain may use. */
+  private static final Set<String> DOMAIN_JDK_CLASSES =
+      Set.of(
+          "java.security.SecureRandom",
+          "java.security.MessageDigest",
+          "java.security.NoSuchAlgorithmException",
+          "java.text.Normalizer",
+          "java.text.Normalizer$Form",
+          "java.nio.charset.Charset",
+          "java.nio.charset.StandardCharsets");
+
+  /**
+   * All an application class may use from Spring. Propagation and Isolation are the types of
+   * {@code @Transactional}'s own attributes, and ArchUnit sees their defaults on every use.
+   */
+  private static final Set<String> APPLICATION_SPRING_CLASSES =
+      Set.of(
+          "org.springframework.stereotype.Service",
+          "org.springframework.transaction.annotation.Transactional",
+          "org.springframework.transaction.annotation.Propagation",
+          "org.springframework.transaction.annotation.Isolation");
+
   /** The arrows in section 1. Anything not listed is forbidden. */
   private static final Map<String, Set<String>> ARROWS =
       Map.of(
@@ -48,15 +72,19 @@ final class ArchitectureRules {
   /** Every module may use it, and it uses none of them. */
   private static final String SHARED = "shared";
 
+  private static final DescribedPredicate<JavaClass> SPRING_OR_JPA =
+      JavaClass.Predicates.resideInAnyPackage(persistenceAnd("org.springframework.."));
+
   /** Rule 1. */
   static final ArchRule DOMAIN_IS_PLAIN_JAVA =
       classes()
           .that()
           .resideInAPackage(DOMAIN)
           .should()
-          .onlyDependOnClassesThat()
-          .resideInAnyPackage(
-              "java.lang..", "java.time..", "java.util..", DOMAIN, "..getshitdone.shared");
+          .onlyDependOnClassesThat(
+              JavaClass.Predicates.resideInAnyPackage(
+                      "java.lang..", "java.time..", "java.util..", DOMAIN, "..getshitdone.shared")
+                  .or(named(DOMAIN_JDK_CLASSES)));
 
   /** Rule 2. */
   static final ArchRule WEB_AVOIDS_PERSISTENCE =
@@ -98,6 +126,55 @@ final class ArchitectureRules {
   static final ArchRule MODULES_HAVE_NO_CYCLES =
       slices().matching("..getshitdone.(*)..").should().beFreeOfCycles();
 
+  /** Rule 8. */
+  static final ArchRule APPLICATION_USES_LITTLE_OF_SPRING_AND_NO_HTTP =
+      noClasses()
+          .that()
+          .resideInAPackage(APPLICATION)
+          .should()
+          .dependOnClassesThat(
+              JavaClass.Predicates.resideInAnyPackage(
+                      "org.springframework..",
+                      "jakarta.servlet..",
+                      "java.net.http..",
+                      "com.sun.net.httpserver..")
+                  .and(DescribedPredicate.not(named(APPLICATION_SPRING_CLASSES))));
+
+  /** Rule 9. {@code shared} has a root package too. */
+  static final ArchRule ROOT_PACKAGES_ARE_PLAIN_INTERFACES =
+      classes()
+          .should(
+              new ArchCondition<JavaClass>(
+                  "in a module's root package, use no sub-package of the module, no Spring"
+                      + " and no JPA") {
+                @Override
+                public void check(JavaClass origin, ConditionEvents events) {
+                  var from = Place.of(origin);
+                  if (from == null || !from.isRootPackage()) {
+                    return;
+                  }
+                  for (Dependency dependency : origin.getDirectDependenciesFromSelf()) {
+                    var target = dependency.getTargetClass().getBaseComponentType();
+                    var to = Place.of(target);
+                    var ownSubPackage =
+                        to != null && to.module().equals(from.module()) && !to.isRootPackage();
+                    if (ownSubPackage || SPRING_OR_JPA.test(target)) {
+                      events.add(
+                          SimpleConditionEvent.violated(dependency, dependency.getDescription()));
+                    }
+                  }
+                }
+              });
+
+  /** Rule 10. */
+  static final ArchRule INFRASTRUCTURE_AVOIDS_WEB =
+      noClasses()
+          .that()
+          .resideInAPackage(INFRASTRUCTURE)
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage(WEB);
+
   /**
    * Rule 6. Looks at accesses, not only calls, so that a method reference such as {@code
    * Instant::now} is caught too.
@@ -109,7 +186,8 @@ final class ArchitectureRules {
           .should()
           .accessTargetWhere(
               DescribedPredicate.describe(
-                  "is now() or randomUUID()", ArchitectureRules::readsClockOrRandom));
+                  "reads a clock or makes its own random values",
+                  ArchitectureRules::readsClockOrRandom));
 
   static final ArchRule[] ALL = {
     DOMAIN_IS_PLAIN_JAVA,
@@ -118,7 +196,10 @@ final class ArchitectureRules {
     MODULES_EXPOSE_ONLY_THEIR_ROOT_PACKAGE,
     MODULES_FOLLOW_THE_ARROWS,
     MODULES_HAVE_NO_CYCLES,
-    DOMAIN_IS_GIVEN_TIME_AND_IDS
+    DOMAIN_IS_GIVEN_TIME_AND_IDS,
+    APPLICATION_USES_LITTLE_OF_SPRING_AND_NO_HTTP,
+    ROOT_PACKAGES_ARE_PLAIN_INTERFACES,
+    INFRASTRUCTURE_AVOIDS_WEB
   };
 
   private ArchitectureRules() {}
@@ -130,8 +211,25 @@ final class ArchitectureRules {
   private static boolean readsClockOrRandom(JavaAccess<?> access) {
     var owner = access.getTargetOwner().getName();
     var method = access.getTarget().getName();
+    // A constructor, called or referred to, is named "<init>".
+    var constructor = method.equals("<init>");
     return (method.equals("now") && owner.startsWith("java.time."))
-        || (method.equals("randomUUID") && owner.equals("java.util.UUID"));
+        || (method.equals("randomUUID") && owner.equals("java.util.UUID"))
+        || (method.equals("currentTimeMillis") && owner.equals("java.lang.System"))
+        || (method.startsWith("system") && owner.equals("java.time.Clock"))
+        || (constructor && owner.equals("java.util.Date") && takesNothing(access))
+        || (owner.equals("java.security.SecureRandom")
+            && (constructor || method.startsWith("getInstance")));
+  }
+
+  private static boolean takesNothing(JavaAccess<?> access) {
+    return access.getTarget() instanceof CodeUnitAccessTarget codeUnit
+        && codeUnit.getRawParameterTypes().isEmpty();
+  }
+
+  private static DescribedPredicate<JavaClass> named(Set<String> names) {
+    return DescribedPredicate.describe(
+        "are one of " + names, type -> names.contains(type.getBaseComponentType().getName()));
   }
 
   /** Where a class sits: in a module's root package, {@code getshitdone.<module>}, or below it. */

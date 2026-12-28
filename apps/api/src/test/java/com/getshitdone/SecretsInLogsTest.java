@@ -1,0 +1,82 @@
+package com.getshitdone;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.getshitdone.identity.infrastructure.InviteCommand;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+
+/** Acceptance case 14, with logging turned up far beyond what a deployment would use. */
+@ExtendWith(OutputCaptureExtension.class)
+class SecretsInLogsTest extends IntegrationTest {
+
+  /** Spring MVC logs request bodies at these levels, through their toString. */
+  private static final List<String> LOGGERS =
+      List.of(
+          "com.getshitdone",
+          "org.springframework.web",
+          "org.springframework.security",
+          "org.springframework.transaction",
+          "org.hibernate.SQL",
+          "org.hibernate.orm.jdbc.bind");
+
+  @Autowired private InviteCommand command;
+
+  private final LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+
+  private final Map<String, LogLevel> before = new LinkedHashMap<>();
+
+  @AfterEach
+  void restoreLevels() {
+    before.forEach(logging::setLogLevel);
+  }
+
+  /**
+   * At the usual levels only. With Spring's web logging on DEBUG, its message for unreadable JSON
+   * quotes the text it could not read.
+   */
+  @Test
+  void unreadableBodyIsNotQuotedInTheLog(CapturedOutput output) {
+    var unquoted = "{\"password\": " + PASSWORD.replace(" ", "") + "}";
+
+    assertThat(http.post(REGISTER, unquoted).status()).isEqualTo(400);
+
+    assertThat(output.getAll())
+        .contains("400 MALFORMED_REQUEST")
+        .doesNotContain(PASSWORD.replace(" ", ""));
+  }
+
+  @Test
+  void neitherPasswordNorTokenReachesTheLog(CapturedOutput output) {
+    for (var name : LOGGERS) {
+      var configuration = logging.getLoggerConfiguration(name);
+      before.put(name, configuration == null ? null : configuration.getConfiguredLevel());
+      logging.setLogLevel(name, LogLevel.TRACE);
+    }
+    var link = new ByteArrayOutputStream();
+
+    var exit = command.run(EMAIL, new PrintStream(link, true, StandardCharsets.UTF_8), System.err);
+    assertThat(exit).isZero();
+    var token = link.toString(StandardCharsets.UTF_8).strip().split("#invite=")[1];
+
+    assertThat(http.register(EMAIL, token, PASSWORD, "Sam").status()).isEqualTo(201);
+    assertThat(http.register(EMAIL, token, PASSWORD, "Sam").status()).isEqualTo(422);
+
+    assertThat(output.getAll())
+        .as("the capture works, and request bodies are being logged")
+        .contains("RegisterRequest[redacted]")
+        .doesNotContain(PASSWORD, token);
+  }
+}

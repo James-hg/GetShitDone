@@ -2,23 +2,31 @@ package com.getshitdone;
 
 import static com.getshitdone.ArchitectureRules.ALL;
 import static com.getshitdone.ArchitectureRules.APPLICATION_AVOIDS_WEB_AND_PERSISTENCE;
+import static com.getshitdone.ArchitectureRules.APPLICATION_USES_LITTLE_OF_SPRING_AND_NO_HTTP;
 import static com.getshitdone.ArchitectureRules.DOMAIN_IS_GIVEN_TIME_AND_IDS;
 import static com.getshitdone.ArchitectureRules.DOMAIN_IS_PLAIN_JAVA;
+import static com.getshitdone.ArchitectureRules.INFRASTRUCTURE_AVOIDS_WEB;
 import static com.getshitdone.ArchitectureRules.MODULES_EXPOSE_ONLY_THEIR_ROOT_PACKAGE;
 import static com.getshitdone.ArchitectureRules.MODULES_FOLLOW_THE_ARROWS;
 import static com.getshitdone.ArchitectureRules.MODULES_HAVE_NO_CYCLES;
+import static com.getshitdone.ArchitectureRules.ROOT_PACKAGES_ARE_PLAIN_INTERFACES;
 import static com.getshitdone.ArchitectureRules.WEB_AVOIDS_PERSISTENCE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
+import archfixtures.getshitdone.calendar.BadRoots;
 import archfixtures.getshitdone.calendar.CalendarApi;
 import archfixtures.getshitdone.calendar.CalendarUsingFeed;
 import archfixtures.getshitdone.calendar.application.BadServices;
+import archfixtures.getshitdone.calendar.application.BadSpringServices;
 import archfixtures.getshitdone.calendar.application.ItemService;
+import archfixtures.getshitdone.calendar.application.RequiresCallersTransaction;
 import archfixtures.getshitdone.calendar.domain.BadDomain;
+import archfixtures.getshitdone.calendar.domain.NamedJdkItem;
 import archfixtures.getshitdone.calendar.domain.PlainItem;
 import archfixtures.getshitdone.calendar.domain.SpringAwareItem;
 import archfixtures.getshitdone.calendar.infrastructure.ItemEntity;
+import archfixtures.getshitdone.calendar.infrastructure.PeekingRepository;
 import archfixtures.getshitdone.calendar.web.BadControllers;
 import archfixtures.getshitdone.calendar.web.ItemController;
 import archfixtures.getshitdone.calendar.web.ShortcutController;
@@ -48,7 +56,7 @@ class ArchitectureTest {
     // A mistyped package above would let every rule pass by checking nothing.
     assertThat(PRODUCTION.contain(GetShitDoneApplication.class)).isTrue();
 
-    // No module exists yet, so most rules match no class. ArchUnit fails those by default.
+    // Some layers and modules do not exist yet. ArchUnit fails a rule that matches no class.
     assertAll(
         Stream.of(ALL)
             .map(rule -> (Executable) () -> rule.allowEmptyShould(true).check(PRODUCTION)));
@@ -62,7 +70,9 @@ class ArchitectureTest {
             OwnerId.class,
             CalendarApi.class,
             PlainItem.class,
+            NamedJdkItem.class,
             ItemService.class,
+            RequiresCallersTransaction.class,
             ItemController.class,
             ItemEntity.class,
             FeedApi.class);
@@ -71,7 +81,12 @@ class ArchitectureTest {
   }
 
   @ParameterizedTest
-  @ValueSource(classes = {SpringAwareItem.class, BadDomain.UsesSpringData.class})
+  @ValueSource(
+      classes = {
+        SpringAwareItem.class,
+        BadDomain.UsesSpringData.class,
+        BadDomain.UsesAnotherSecurityClass.class
+      })
   void domainUsingAFrameworkIsCaught(Class<?> offender) {
     assertCaught(DOMAIN_IS_PLAIN_JAVA, offender);
   }
@@ -120,10 +135,49 @@ class ArchitectureTest {
       classes = {
         BadDomain.ReadsClock.class,
         BadDomain.ReadsClockByReference.class,
-        BadDomain.MakesItsOwnId.class
+        BadDomain.MakesItsOwnId.class,
+        BadDomain.MakesADateOfNow.class,
+        BadDomain.MakesADateOfNowByReference.class,
+        BadDomain.ReadsMillis.class,
+        BadDomain.TakesTheUtcClock.class,
+        BadDomain.TakesTheZonedClock.class,
+        BadDomain.TakesAZoneClockByReference.class,
+        BadDomain.MakesItsOwnRandom.class,
+        BadDomain.MakesItsOwnRandomByReference.class,
+        BadDomain.AsksForARandom.class,
+        BadDomain.AsksForAStrongRandom.class
       })
   void domainReadingTheClockOrMakingIdsIsCaught(Class<?> offender) {
     assertCaught(DOMAIN_IS_GIVEN_TIME_AND_IDS, offender);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      classes = {
+        BadSpringServices.UsesAnotherSpringAnnotation.class,
+        BadSpringServices.UsesAnotherSpringClass.class,
+        BadSpringServices.UsesAnHttpStatus.class,
+        BadSpringServices.UsesTheServletRequest.class,
+        BadSpringServices.MakesHttpCalls.class
+      })
+  void useCaseUsingMoreOfSpringOrHttpIsCaught(Class<?> offender) {
+    assertCaught(APPLICATION_USES_LITTLE_OF_SPRING_AND_NO_HTTP, offender);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      classes = {
+        BadRoots.UsesItsOwnSubPackage.class,
+        BadRoots.UsesSpring.class,
+        BadRoots.UsesJpa.class
+      })
+  void publicInterfaceReachingInwardsOrOutwardsIsCaught(Class<?> offender) {
+    assertCaught(ROOT_PACKAGES_ARE_PLAIN_INTERFACES, offender);
+  }
+
+  @Test
+  void infrastructureUsingTheWebLayerIsCaught() {
+    assertCaught(INFRASTRUCTURE_AVOIDS_WEB, PeekingRepository.class);
   }
 
   /**
