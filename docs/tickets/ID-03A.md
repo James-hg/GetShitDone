@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Release | v0.1, wave 1 |
-| Status | Ready |
+| Status | In progress |
 | Lead | Opus 5.6 |
 | Implementer | API developer, Sonnet 5.6 |
 | Depends on | ID-01A |
@@ -34,8 +34,8 @@ Log out everywhere, account deletion, password reset, disabling accounts (all ID
 | Method | Contract |
 |---|---|
 | `SignInService.signIn(EmailAddress, String password)` → `Account` | Order: check the limit, read the account, compare the password. No transaction. Does not know about HTTP or cookies |
-| `SignInAttempts` | Interface in `application`, held in memory in `infrastructure`. 10 failures in 15 minutes per address. Success clears the count. Holds a bounded number of addresses |
-| `SessionStarter.start(OwnerId, request, response)` | New session id, new CSRF token, then save explicitly |
+| `SignInAttempts` | Interface in `application`, held in memory in `infrastructure`. 10 failures in 15 minutes per address. Checks and counts in one atomic step, so simultaneous guesses cannot all pass. A refused attempt is not counted. Success clears the count. Holds a bounded number of addresses |
+| `SessionStarter.start(OwnerId, request, response)` | Ends any existing session and creates a new one, so the 90 days restart. New CSRF token, then save explicitly |
 | `SessionAgeFilter` | Ends a session 90 days after it was created |
 
 ## Rules that are easy to miss
@@ -46,7 +46,7 @@ Log out everywhere, account deletion, password reset, disabling accounts (all ID
 - **The session holds only Spring's and the JDK's own types.** The principal is the account id as a `String`, with no credentials.
 - **Cookie lifetime is 90 days**, longer than the 30 day unused limit. The design explains why.
 - **Clean up expired sessions hourly**, not every minute.
-- **Time** comes from an injected `Clock`, so tests need not wait.
+- **Time** comes from an injected `Clock`, so tests need not wait. Spring Session reads the system clock itself, so the 30 day test moves the stored row's times into the past.
 
 ## Acceptance
 
@@ -60,7 +60,7 @@ Log out everywhere, account deletion, password reset, disabling accounts (all ID
 | 6 | A session unused for 30 days | It is used | 401 |
 | 7 | A session used daily | Day 91 arrives | 401 |
 | 8 | A logged-in session | Sam logs out | 204, the cookie is cleared, and the old cookie is refused |
-| 9 | The CSRF token from before login | It is used after login | 403. The new one works |
+| 9 | The CSRF token from before login | It is sent after login, with the new cookie | 403. The new one works |
 | 10 | Production settings | Sam logs in | The cookie is `__Host-session` with `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, 90 days and no `Domain` |
 | 11 | A stored session | Its attributes are read | They contain no class of ours, no email and no hash |
 | 12 | Register, login and logout | Logs are captured | No password, token or session id appears |

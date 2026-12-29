@@ -10,8 +10,8 @@ Ticket ids ending in `A` belong to the API developer and `W` to the Web develope
 |---|---|---|
 | [ID-01A](tickets/ID-01A.md) Invitations and registration | API | Verified |
 | [ID-01W](tickets/ID-01W.md) Typed client and register screen | Web | Verified |
-| [ID-03A](tickets/ID-03A.md) Login and sessions | API | Ready |
-| [ID-03W](tickets/ID-03W.md) Login screen and navigation | Web | Ready |
+| [ID-03A](tickets/ID-03A.md) Login and sessions | API | In progress |
+| [ID-03W](tickets/ID-03W.md) Login screen and navigation | Web | In progress |
 
 Wave 0 is complete ([ENV-01A](tickets/ENV-01A.md), [ENV-01W](tickets/ENV-01W.md)). On 27 December 2026 both apps ran together from a fresh clone.
 
