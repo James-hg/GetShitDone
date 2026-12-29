@@ -1,0 +1,9 @@
+/* The signed-in frame fills the window, so the page adds no margin of its own. */
+body {
+  margin: 0;
+}
+
+/* Pages outside that frame keep the space the margin gave them. */
+body > main {
+  padding: 0.5rem 1rem;
+}

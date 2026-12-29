@@ -30,6 +30,29 @@ const csrf: Middleware = {
   },
 };
 
+const signedOutListeners = new Set<() => void>();
+
+// Calls the listener whenever a request finds there is no session. Only the
+// signed-in pages listen, so login and register never redirect because of it.
+export function onSignedOut(listener: () => void): () => void {
+  signedOutListeners.add(listener);
+  return () => void signedOutListeners.delete(listener);
+}
+
+// Decided by the code: a wrong password at login is also a 401.
+const signedOut: Middleware = {
+  async onResponse({ response }) {
+    if (response.status !== 401) return;
+    const problem = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (problem?.code === "UNAUTHENTICATED") {
+      signedOutListeners.forEach((listener) => listener());
+    }
+  },
+};
+
 // Pages are also rendered on the server, which has no address and sends nothing.
 const origin = typeof window === "undefined" ? "" : window.location.origin;
 
@@ -40,4 +63,4 @@ export const api = createClient<paths>({
   fetch: (request) => fetch(request),
 });
 
-api.use(csrf);
+api.use(csrf, signedOut);
