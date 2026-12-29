@@ -11,8 +11,14 @@ import type { components } from "../src/api/schema";
 
 type Schemas = components["schemas"];
 
-export type Behaviour =
-  "created" | "invalidFields" | "invitationInvalid" | "unknownCode" | "hold";
+// How each operation answers. A test changes only what it needs.
+export type Behaviour = {
+  register:
+    "created" | "invalidFields" | "invitationInvalid" | "unknownCode" | "hold";
+  login: "ok" | "badCredentials" | "tooManyAttempts" | "fails";
+  me: "ok" | "fails" | "hold";
+  logout: "ok" | "fails";
+};
 
 export type RecordedRequest = {
   method: string;
@@ -28,9 +34,19 @@ const account: Schemas["AccountSummary"] = {
   displayName: "Sam",
 };
 
-let behaviour: Behaviour = "created";
+const usual: Behaviour = {
+  register: "created",
+  login: "ok",
+  me: "ok",
+  logout: "ok",
+};
+
+let behaviour = { ...usual };
 let recorded: RecordedRequest[] = [];
-let held: ServerResponse[] = [];
+// What to do with each held request once a test releases it.
+let held: (() => void)[] = [];
+// The ids of the sessions that are still good.
+const sessions = new Set<string>();
 
 function sendProblem(
   response: ServerResponse,
@@ -63,16 +79,16 @@ function sendCreated(response: ServerResponse) {
 }
 
 function releaseHeld() {
-  held.forEach(sendCreated);
+  held.forEach((answer) => answer());
   held = [];
 }
 
 function register(response: ServerResponse) {
-  switch (behaviour) {
+  switch (behaviour.register) {
     case "created":
       return sendCreated(response);
     case "hold":
-      held.push(response);
+      held.push(() => sendCreated(response));
       return;
     case "invitationInvalid":
       return sendProblem(
@@ -113,6 +129,73 @@ function cookie(header: string | undefined, name: string) {
     ?.slice(name.length + 1);
 }
 
+const csrfCookie = () => `csrf=${randomUUID()}; Path=/; SameSite=Lax`;
+
+function sendUnauthenticated(response: ServerResponse) {
+  sendProblem(response, 401, "UNAUTHENTICATED", "Log in to continue");
+}
+
+// What the forwarding itself answers when the API cannot be reached.
+function sendProxyError(response: ServerResponse) {
+  response.writeHead(500, { "Content-Type": "text/plain" });
+  response.end("Internal Server Error");
+}
+
+function getMe(response: ServerResponse, session: string | undefined) {
+  if (behaviour.me === "fails") return sendProxyError(response);
+
+  const answer = () => {
+    if (!session || !sessions.has(session)) {
+      return sendUnauthenticated(response);
+    }
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify(account));
+  };
+  if (behaviour.me === "hold") held.push(answer);
+  else answer();
+}
+
+function logIn(response: ServerResponse) {
+  switch (behaviour.login) {
+    case "ok": {
+      const session = randomUUID();
+      sessions.add(session);
+      // Two cookies, as from the API, to show that forwarding keeps both.
+      response.writeHead(200, {
+        "Content-Type": "application/json",
+        "Set-Cookie": [
+          `session=${session}; Path=/; SameSite=Lax; HttpOnly`,
+          csrfCookie(),
+        ],
+      });
+      return response.end(JSON.stringify(account));
+    }
+    case "badCredentials":
+      return sendProblem(
+        response,
+        401,
+        "BAD_CREDENTIALS",
+        "The email or password is wrong",
+      );
+    case "tooManyAttempts":
+      response.setHeader("Retry-After", "900");
+      return sendProblem(response, 429, "TOO_MANY_ATTEMPTS", "Try later");
+    case "fails":
+      return sendProxyError(response);
+  }
+}
+
+function logOut(response: ServerResponse, session: string | undefined) {
+  if (!session || !sessions.has(session)) return sendUnauthenticated(response);
+  if (behaviour.logout === "fails") return sendProxyError(response);
+
+  sessions.delete(session);
+  response.writeHead(204, {
+    "Set-Cookie": "session=; Path=/; Max-Age=0; SameSite=Lax; HttpOnly",
+  });
+  response.end();
+}
+
 createServer((request, response) => {
   const method = request.method ?? "";
   const path = request.url ?? "";
@@ -123,44 +206,49 @@ createServer((request, response) => {
     const body = Buffer.concat(chunks).toString();
 
     // Controls for the tests. The web app forwards only /api/*.
-    if (path === "/__stub/requests") {
-      response.writeHead(200, { "Content-Type": "application/json" });
-      return response.end(JSON.stringify(recorded));
-    }
-    if (path === "/__stub/behaviour" || path === "/__stub/release") {
-      if (path === "/__stub/release") releaseHeld();
-      else behaviour = body as Behaviour;
-      return response.writeHead(204).end();
-    }
-    if (path === "/__stub/reset") {
-      releaseHeld();
-      behaviour = "created";
-      recorded = [];
+    if (path.startsWith("/__stub/")) {
+      if (path === "/__stub/requests") {
+        response.writeHead(200, { "Content-Type": "application/json" });
+        return response.end(JSON.stringify(recorded));
+      }
+      if (path === "/__stub/behaviour") {
+        Object.assign(behaviour, JSON.parse(body));
+      } else if (path === "/__stub/release") {
+        releaseHeld();
+      } else if (path === "/__stub/end-sessions") {
+        sessions.clear();
+      } else if (path === "/__stub/reset") {
+        releaseHeld();
+        behaviour = { ...usual };
+        recorded = [];
+        sessions.clear();
+      }
       return response.writeHead(204).end();
     }
 
     recorded.push({ method, path, headers: request.headers, body });
 
-    if (method === "GET" && path === "/api/v1/me") {
-      // Two cookies, as at login, to show that forwarding keeps both.
-      response.setHeader("Set-Cookie", [
-        `csrf=${randomUUID()}; Path=/; SameSite=Lax`,
-        "session=stub-session; Path=/; SameSite=Lax; HttpOnly",
-      ]);
-      return sendProblem(
-        response,
-        401,
-        "UNAUTHENTICATED",
-        "Log in to continue",
-      );
+    const session = cookie(request.headers.cookie, "session");
+    const token = cookie(request.headers.cookie, "csrf");
+
+    if (method === "GET") {
+      // Any GET sets the CSRF cookie, even one that answers 401.
+      if (!token) response.setHeader("Set-Cookie", csrfCookie());
+    } else if (!token || request.headers["x-xsrf-token"] !== token) {
+      return sendProblem(response, 403, "CSRF_INVALID", "Reload and retry");
     }
-    if (method === "POST" && path === "/api/v1/auth/register") {
-      const token = cookie(request.headers.cookie, "csrf");
-      if (!token || request.headers["x-xsrf-token"] !== token) {
-        return sendProblem(response, 403, "CSRF_INVALID", "Reload and retry");
-      }
-      return register(response);
+
+    switch (`${method} ${path}`) {
+      case "GET /api/v1/me":
+        return getMe(response, session);
+      case "POST /api/v1/auth/register":
+        return register(response);
+      case "POST /api/v1/auth/login":
+        return logIn(response);
+      case "POST /api/v1/auth/logout":
+        return logOut(response, session);
+      default:
+        return response.writeHead(404).end();
     }
-    response.writeHead(404).end();
   });
 }).listen(Number(process.env.STUB_PORT), "127.0.0.1");

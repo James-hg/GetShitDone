@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api } from "./client";
+import { api, onSignedOut } from "./client";
 
 let sent: Request[] = [];
 
@@ -70,4 +70,44 @@ test("leaves a GET alone", async () => {
 
   expect(calls()).toEqual(["GET /api/v1/me"]);
   expect(header()).toBeNull();
+});
+
+function answerWith(status: number, body: object) {
+  document.cookie = "csrf=abc";
+  vi.stubGlobal(
+    "fetch",
+    async () => new Response(JSON.stringify(body), { status }),
+  );
+}
+
+test("tells listeners when any request finds no session", async () => {
+  answerWith(401, { code: "UNAUTHENTICATED" });
+  const listener = vi.fn();
+  const stop = onSignedOut(listener);
+
+  const { error } = await api.POST("/auth/logout");
+  await api.GET("/me");
+
+  expect(listener).toHaveBeenCalledTimes(2);
+  // The caller can still read the answer.
+  expect(error).toEqual({ code: "UNAUTHENTICATED" });
+  stop();
+  await api.GET("/me");
+  expect(listener).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  [401, { code: "BAD_CREDENTIALS" }],
+  [401, {}],
+  [403, { code: "CSRF_INVALID" }],
+  [500, { code: "INTERNAL" }],
+])("says nothing for %i %j", async (status, body) => {
+  answerWith(status, body);
+  const listener = vi.fn();
+  const stop = onSignedOut(listener);
+
+  await api.GET("/me");
+
+  expect(listener).not.toHaveBeenCalled();
+  stop();
 });

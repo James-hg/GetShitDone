@@ -10,8 +10,14 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { RegisterPage } from "./RegisterPage";
 
+const replace = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
+
 let answer: () => Response | Promise<Response>;
+let loginAnswer: () => Response | Promise<Response>;
+// What was sent to register, and to the login that follows it.
 let bodies: unknown[] = [];
+let logins: unknown[] = [];
 
 const problem = (code: string, fieldErrors: object[] = []) =>
   new Response(
@@ -21,12 +27,16 @@ const problem = (code: string, fieldErrors: object[] = []) =>
 const created = () => new Response("{}", { status: 201 });
 
 beforeEach(() => {
+  replace.mockReset();
   bodies = [];
+  logins = [];
   answer = created;
+  loginAnswer = () => new Response("{}", { status: 200 });
   document.cookie = "csrf=abc";
   vi.stubGlobal("fetch", async (request: Request) => {
-    bodies.push(await request.json());
-    return answer();
+    const login = request.url.endsWith("/auth/login");
+    (login ? logins : bodies).push(await request.json());
+    return login ? loginAnswer() : answer();
   });
 });
 
@@ -221,9 +231,42 @@ test("sends once, and says the server is starting after 5 seconds", async () => 
   await act(async () => button().click());
   expect(bodies).toHaveLength(1);
 
+  // Once on the way to Today, another press must not register again.
   await act(async () => held.resolve(created()));
-  expect(screen.getByRole("heading", { name: "Account created" })).toBe(
-    document.activeElement,
-  );
-  expect(screen.queryByRole("status")).toBeNull();
+  await act(async () => button().click());
+  expect(bodies).toHaveLength(1);
+  expect(replace).toHaveBeenCalledExactlyOnceWith("/");
+  expect(status()).toBe("");
+});
+
+describe("success", () => {
+  test("logs in with the details just typed and opens Today", async () => {
+    await open();
+    fill();
+    await send();
+
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+    expect(logins).toEqual([
+      { email: "sam@example.com", password: "seven quiet otters" },
+    ]);
+  });
+
+  test.each([
+    [
+      "is refused",
+      () =>
+        new Response(JSON.stringify({ code: "BAD_CREDENTIALS" }), {
+          status: 401,
+        }),
+    ],
+    ["cannot be sent", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("goes to login if the automatic login %s", async (_name, response) => {
+    await open();
+    loginAnswer = response;
+    fill();
+    await send();
+
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
+    expect(replace).toHaveBeenCalledOnce();
+  });
 });

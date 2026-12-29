@@ -1,13 +1,12 @@
 // ID-01W acceptance cases, numbered as in the ticket. Cases 10 and 11 are
-// shown by hand.
+// shown by hand. Since ID-03W, success logs in and opens Today.
 import {
   type APIRequestContext,
   expect,
   type Page,
   test,
 } from "@playwright/test";
-import { STUB_URL } from "./stub-address";
-import type { Behaviour, RecordedRequest } from "./stub-api.mjs";
+import { received, releaseHeld, resetStub, stubWill } from "./stub-control";
 import { tabKey } from "./tab-key";
 
 // The examples in the contract.
@@ -19,17 +18,8 @@ const DETAILS = {
 };
 
 test.beforeEach(async ({ request }) => {
-  await request.post(`${STUB_URL}/__stub/reset`);
+  await resetStub(request);
 });
-
-async function stubWill(request: APIRequestContext, behaviour: Behaviour) {
-  await request.post(`${STUB_URL}/__stub/behaviour`, { data: behaviour });
-}
-
-async function received(request: APIRequestContext) {
-  const response = await request.get(`${STUB_URL}/__stub/requests`);
-  return (await response.json()) as RecordedRequest[];
-}
 
 async function registrations(request: APIRequestContext) {
   const all = await received(request);
@@ -42,8 +32,11 @@ const password = (page: Page) => page.getByLabel("Password");
 const submit = (page: Page) => page.getByRole("button");
 // Next.js has an alert of its own outside <main>.
 const alert = (page: Page) => page.getByRole("main").getByRole("alert");
-const success = (page: Page) =>
-  page.getByRole("heading", { name: "Account created" });
+// Registering logs in and opens Today.
+async function expectLoggedIn(page: Page) {
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+  await expect(page).toHaveURL("/");
+}
 
 async function openLink(page: Page, token = TOKEN) {
   await page.goto(`/register#invite=${token}`);
@@ -63,7 +56,8 @@ test("1: shows the form and removes the token from the address", async ({
   const logged: string[] = [];
   page.on("console", (message) => logged.push(message.text()));
 
-  await page.goto("/");
+  // Somewhere to go Back to. Today would redirect, as nobody is logged in.
+  await page.goto("/login");
   await openLink(page);
   await expect(page).toHaveURL("/register");
 
@@ -101,7 +95,7 @@ test("1: shows the form and removes the token from the address", async ({
   expect(await received(request)).toEqual([]);
 
   await page.goBack();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/login");
   await page.goForward();
   await expect(page).toHaveURL("/register");
 });
@@ -122,7 +116,7 @@ test("3: sends the body in the contract and reports success", async ({
   await fill(page);
   await submit(page).click();
 
-  await expect(success(page)).toBeVisible();
+  await expectLoggedIn(page);
   const [sent, ...more] = await registrations(request);
   expect(more).toEqual([]);
   expect(sent?.method).toBe("POST");
@@ -142,16 +136,18 @@ test("4: gets a CSRF cookie first, then sends it back", async ({
   await openLink(page);
   await fill(page);
   await submit(page).click();
-  await expect(success(page)).toBeVisible();
+  await expectLoggedIn(page);
 
   const sent = await received(request);
-  expect(sent.map((one) => `${one.method} ${one.path}`)).toEqual([
+  expect(sent.slice(0, 3).map((one) => `${one.method} ${one.path}`)).toEqual([
     "GET /api/v1/me",
     "POST /api/v1/auth/register",
+    "POST /api/v1/auth/login",
   ]);
-  const cookie = (await context.cookies()).find((one) => one.name === "csrf");
-  expect(sent[1]?.headers["x-xsrf-token"]).toBe(cookie?.value);
-  expect(sent[1]?.headers.cookie).toContain(`csrf=${cookie?.value}`);
+  const posted = sent[1];
+  const token = posted?.headers["x-xsrf-token"];
+  expect(token).toBeTruthy();
+  expect(posted?.headers.cookie).toContain(`csrf=${token}`);
 });
 
 test("5: keeps both cookies from a forwarded response", async ({
@@ -161,7 +157,7 @@ test("5: keeps both cookies from a forwarded response", async ({
   await openLink(page);
   await fill(page);
   await submit(page).click();
-  await expect(success(page)).toBeVisible();
+  await expectLoggedIn(page);
 
   const cookies = await context.cookies();
   expect(
@@ -175,7 +171,7 @@ test("5: keeps both cookies from a forwarded response", async ({
 });
 
 test("6: shows field errors beside their fields", async ({ page, request }) => {
-  await stubWill(request, "invalidFields");
+  await stubWill(request, { register: "invalidFields" });
   await openLink(page);
   await fill(page);
   await submit(page).click();
@@ -205,11 +201,11 @@ test("6: shows field errors beside their fields", async ({ page, request }) => {
 test.describe("7: says what went wrong and allows another try", () => {
   async function sendAgain(page: Page) {
     await submit(page).click();
-    await expect(success(page)).toBeVisible();
+    await expectLoggedIn(page);
   }
 
   test("for an invitation that cannot be used", async ({ page, request }) => {
-    await stubWill(request, "invitationInvalid");
+    await stubWill(request, { register: "invitationInvalid" });
     await openLink(page);
     await fill(page);
     await submit(page).click();
@@ -217,12 +213,12 @@ test.describe("7: says what went wrong and allows another try", () => {
     await expect(alert(page)).toHaveText(
       "This invitation link may have expired or already been used. Ask for a new one.",
     );
-    await stubWill(request, "created");
+    await stubWill(request, { register: "created" });
     await sendAgain(page);
   });
 
   test("for an unknown code", async ({ page, request }) => {
-    await stubWill(request, "unknownCode");
+    await stubWill(request, { register: "unknownCode" });
     await openLink(page);
     await fill(page);
     await submit(page).click();
@@ -230,7 +226,7 @@ test.describe("7: says what went wrong and allows another try", () => {
     await expect(alert(page)).toHaveText(
       "Something went wrong. Check your connection and try again. Reference: 0b9c6f0e-6f3f-4c0b-8f63-0a1d5a5b8f10",
     );
-    await stubWill(request, "created");
+    await stubWill(request, { register: "created" });
     await sendAgain(page);
   });
 
@@ -252,7 +248,7 @@ test("8: sends once while waiting, and explains a long wait", async ({
   page,
   request,
 }) => {
-  await stubWill(request, "hold");
+  await stubWill(request, { register: "hold" });
   await openLink(page);
   await fill(page);
 
@@ -270,8 +266,8 @@ test("8: sends once while waiting, and explains a long wait", async ({
   await submit(page).click({ force: true });
   expect(await registrations(request)).toHaveLength(1);
 
-  await request.post(`${STUB_URL}/__stub/release`);
-  await expect(success(page)).toBeVisible();
+  await releaseHeld(request);
+  await expectLoggedIn(page);
   expect(await registrations(request)).toHaveLength(1);
 });
 
@@ -281,7 +277,7 @@ test("9: works with a keyboard only", async ({
   browserName,
 }) => {
   const tab = tabKey(browserName);
-  await stubWill(request, "invalidFields");
+  await stubWill(request, { register: "invalidFields" });
   await openLink(page);
 
   await page.keyboard.press(tab);
@@ -299,10 +295,10 @@ test("9: works with a keyboard only", async ({
 
   // The errors bring focus back to the first field concerned.
   await expect(email(page)).toBeFocused();
-  await stubWill(request, "created");
+  await stubWill(request, { register: "created" });
   await page.keyboard.press("Enter");
 
-  await expect(success(page)).toBeFocused();
+  await expectLoggedIn(page);
 });
 
 test("uses a new link pasted into the same tab", async ({ page, request }) => {
@@ -311,7 +307,7 @@ test("uses a new link pasted into the same tab", async ({ page, request }) => {
   await expect(page).toHaveURL("/register");
   await fill(page);
   await submit(page).click();
-  await expect(success(page)).toBeVisible();
+  await expectLoggedIn(page);
 
   const [sent] = await registrations(request);
   expect(JSON.parse(sent?.body ?? "")).toMatchObject({

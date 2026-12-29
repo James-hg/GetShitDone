@@ -1,4 +1,5 @@
 import { api } from "@/api/client";
+import { asProblem, requestIdOf } from "@/api/problem";
 import type { components } from "@/api/schema";
 
 export type RegisterRequest = components["schemas"]["RegisterRequest"];
@@ -11,8 +12,6 @@ export type Outcome =
   | { kind: "invitationInvalid" }
   | { kind: "failed"; requestId?: string };
 
-type Problem = components["schemas"]["Problem"];
-
 function isFieldName(field: string): field is FieldName {
   return field === "email" || field === "displayName" || field === "password";
 }
@@ -22,10 +21,7 @@ export async function register(body: RegisterRequest): Promise<Outcome> {
     const { error, response } = await api.POST("/auth/register", { body });
     if (response.ok) return { kind: "created" };
 
-    // A failure from something in between, such as a proxy, is not a Problem.
-    const problem: Partial<Problem> =
-      typeof error === "object" && error !== null ? error : {};
-
+    const problem = asProblem(error);
     if (problem.code === "INVITATION_INVALID") {
       return { kind: "invitationInvalid" };
     }
@@ -39,11 +35,7 @@ export async function register(body: RegisterRequest): Promise<Outcome> {
         return { kind: "invalidFields", fieldErrors };
       }
     }
-    return {
-      kind: "failed",
-      requestId:
-        problem.requestId ?? response.headers.get("X-Request-Id") ?? undefined,
-    };
+    return { kind: "failed", requestId: requestIdOf(error, response) };
   } catch {
     return { kind: "failed" };
   }
