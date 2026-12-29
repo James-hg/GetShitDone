@@ -18,6 +18,8 @@ test.each([
   "",
   "calendar",
   "//example.com",
+  // Another site is refused outright, not followed as this site's /calendar.
+  "//example.com/calendar",
   "/\\example.com",
   "\\\\example.com",
   "https://example.com",
