@@ -67,7 +67,7 @@ The handoff calls the HTTP layer "API". It is named `web` here because "API" cou
 | Layer | May import | Must not import |
 |---|---|---|
 | Module root | `java.*`, `shared` | Its own sub-packages, Spring, JPA |
-| `web` | Own `application`, own `domain` for reading, public types of modules it may use (section 1), `shared`, Spring Web | `infrastructure`, JPA |
+| `web` | Own `application`, own `domain` for reading, public types of modules it may use (section 1), `shared`, Spring Web, Spring Security, servlet types | `infrastructure`, JPA |
 | `application` | Own `domain`, own root, permitted module roots, `shared`, Spring's `@Service` and `@Transactional` | `web`, `infrastructure`, JPA, HTTP types |
 | `domain` | `java.lang`, `java.time`, `java.util`, a few named JDK classes (section 7), own `domain`, `shared` | Spring, JPA, HTTP, every other layer |
 | `infrastructure` | Own `application` and `domain`, `shared`, JPA, Spring Data | `web` |
