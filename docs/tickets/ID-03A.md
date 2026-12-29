@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Release | v0.1, wave 1 |
-| Status | In progress |
+| Status | Verified |
 | Lead | Opus 5.6 |
 | Implementer | API developer, Sonnet 5.6 |
 | Depends on | ID-01A |

@@ -1,6 +1,6 @@
 # Backlog · v0.1 Calendar Foundation
 
-Updated 28 December 2026 · [How we work](DELIVERY.md)
+Updated 29 December 2026 · [How we work](DELIVERY.md)
 
 Ticket ids ending in `A` belong to the API developer and `W` to the Web developer. Only tickets listed under Now have a full specification. The rest are outlines, written up once their design is finished, so that they rest on decisions and not guesses.
 
@@ -8,16 +8,14 @@ Ticket ids ending in `A` belong to the API developer and `W` to the Web develope
 
 | Ticket | Developer | Status |
 |---|---|---|
-| [ID-01A](tickets/ID-01A.md) Invitations and registration | API | Verified |
-| [ID-01W](tickets/ID-01W.md) Typed client and register screen | Web | Verified |
-| [ID-03A](tickets/ID-03A.md) Login and sessions | API | In progress |
-| [ID-03W](tickets/ID-03W.md) Login screen and navigation | Web | In progress |
+| [PREF-01A](tickets/PREF-01A.md) Account zone and categories | API | In progress |
+| [PREF-01W](tickets/PREF-01W.md) Settings page | Web | In progress |
 
 Wave 0 is complete ([ENV-01A](tickets/ENV-01A.md), [ENV-01W](tickets/ENV-01W.md)). On 27 December 2026 both apps ran together from a fresh clone.
 
-The first half of wave 1 is complete. On 28 December 2026 real invitation links created accounts through the web app, the API and PostgreSQL, in Chromium and WebKit.
+Wave 1 is complete ([ID-01A](tickets/ID-01A.md), [ID-01W](tickets/ID-01W.md), [ID-03A](tickets/ID-03A.md), [ID-03W](tickets/ID-03W.md)). On 29 December 2026, with the real web app, API and PostgreSQL in Chromium and WebKit, a person registered from an invitation, stayed logged in through an API restart, and logged out. The invitation could not be used again.
 
-**Next for the leads:** ARCH-07 and ARCH-12, which unlock wave 2.
+**Next for the leads:** ARCH-02, ARCH-04 and ARCH-14, which unlock wave 3. OPS-01 waits for James to create the hosting accounts.
 
 ## Waves
 
@@ -27,7 +25,7 @@ Within a wave the two columns run in parallel. Tickets in one column run in orde
 |---|---|---|---|
 | 0 Skeletons | ENV-01A | ENV-01W | ARCH-01, ARCH-03 (done) |
 | 1 Accounts | ID-01A, ID-03A | ID-01W, ID-03W | [Wave 1 design](design/wave-1-accounts.md) (done) |
-| 2 Settings | PREF-01A | PREF-01W | ARCH-07, ARCH-12 |
+| 2 Settings | PREF-01A | PREF-01W | [Wave 2 design](design/wave-2-settings.md) (done) |
 | 3 First event | CAL-01A, CAL-02A | CAL-01W, CAL-02W | ARCH-02, ARCH-04, ARCH-14 |
 | 4 Everyday editing | CAL-03A, CAL-08A | CAL-03W, CAL-07W | Undo and conflict design |
 | 5 Recurrence | CAL-04A, CAL-05A | CAL-04W, CAL-05W | Series splitting design |
