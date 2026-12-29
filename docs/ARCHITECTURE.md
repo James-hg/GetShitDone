@@ -89,6 +89,7 @@ Nothing else enters `shared` until two modules need it.
 ## 3. Frontend boundary
 
 - Components call a typed API client and never call `fetch` directly.
+- TanStack Query holds server data, inside the signed-in frame only ([wave 2 design](design/wave-2-settings.md), section 7).
 - Today and Calendar both use one `occurrences` query module and never import each other.
 - After an edit, every cached window containing the affected dates is refetched.
 - The browser reaches the API through the web app's own address ([ADR 0004](adr/0004-one-origin-for-web-and-api.md)). Private data is still fetched only in the browser, never in server components, so that it cannot end up in a cached page.

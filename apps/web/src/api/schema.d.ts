@@ -81,6 +81,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The account's settings */
+        get: operations["getPreferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change some settings
+         * @description An omitted or null field is left alone.
+         */
+        patch: operations["changePreferences"];
+        trace?: never;
+    };
+    "/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The account's categories, by name ignoring case */
+        get: operations["listCategories"];
+        put?: never;
+        /** Add a category */
+        post: operations["createCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a category */
+        delete: operations["deleteCategory"];
+        options?: never;
+        head?: never;
+        /**
+         * Change some of a category
+         * @description An omitted or null field is left alone.
+         */
+        patch: operations["changeCategory"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -93,6 +155,8 @@ export interface components {
             password: string;
             /** @description Trimmed by the server. 1 to 100 characters */
             displayName: string;
+            /** @description Required, although listed as optional until PREF-01W sends it. A region name such as `America/Vancouver`. An offset such as `+02:00` is refused */
+            timezone?: string;
         };
         LoginRequest: {
             email: string;
@@ -103,6 +167,34 @@ export interface components {
             id: string;
             email: string;
             displayName: string;
+        };
+        Preferences: {
+            /** @description The name that was saved. Another browser may list the same zone under another name */
+            timezone: string;
+        };
+        PreferencesChange: {
+            timezone?: string | null;
+        };
+        Category: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description `#rrggbb`, always lowercase */
+            color: string;
+            /** @description What a new item in this category starts with */
+            countsTowardWorkload: boolean;
+        };
+        NewCategory: {
+            /** @description Trimmed by the server. 1 to 50 characters. `ALREADY_USED` if the account has this name, ignoring case */
+            name: string;
+            /** @description `#RRGGBB`, in either case */
+            color: string;
+            countsTowardWorkload: boolean;
+        };
+        CategoryChange: {
+            name?: string | null;
+            color?: string | null;
+            countsTowardWorkload?: boolean | null;
         };
         Problem: {
             status: number;
@@ -116,7 +208,7 @@ export interface components {
         FieldError: {
             field: string;
             /** @enum {string} */
-            code: "REQUIRED" | "TOO_SHORT" | "TOO_LONG" | "INVALID_FORMAT";
+            code: "REQUIRED" | "TOO_SHORT" | "TOO_LONG" | "INVALID_FORMAT" | "ALREADY_USED";
             message: string;
         };
     };
@@ -136,6 +228,24 @@ export interface components {
                  *       "requestId": "0b9c6f0e-6f3f-4c0b-8f63-0a1d5a5b8f10"
                  *     }
                  */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description `NOT_FOUND`. The same for something missing and something that belongs to another account */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description `INVALID_FIELDS` */
+        InvalidFields: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
@@ -161,7 +271,8 @@ export interface operations {
                  *       "email": "sam@example.com",
                  *       "invitationToken": "q7RkV0m3c1Jx9TnB2sLw8YpZ5aHd4GfE6uKiOo7QrXM",
                  *       "password": "seven quiet otters",
-                 *       "displayName": "Sam"
+                 *       "displayName": "Sam",
+                 *       "timezone": "America/Vancouver"
                  *     }
                  */
                 "application/json": components["schemas"]["RegisterRequest"];
@@ -294,6 +405,151 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+        };
+    };
+    getPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    changePreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferencesChange"];
+            };
+        };
+        responses: {
+            /** @description The saved settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            422: components["responses"]["InvalidFields"];
+        };
+    };
+    listCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The categories */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    createCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCategory"];
+            };
+        };
+        responses: {
+            /** @description The new category */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            422: components["responses"]["InvalidFields"];
+        };
+    };
+    deleteCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    changeCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryChange"];
+            };
+        };
+        responses: {
+            /** @description The saved category */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidFields"];
         };
     };
 }
