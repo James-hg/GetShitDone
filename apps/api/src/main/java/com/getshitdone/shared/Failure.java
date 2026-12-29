@@ -1,5 +1,6 @@
 package com.getshitdone.shared;
 
+import java.time.Duration;
 import java.util.List;
 
 /**
@@ -10,26 +11,36 @@ public class Failure extends RuntimeException {
 
   public enum Kind {
     /** What was asked for cannot be accepted as it is. */
-    INVALID
+    INVALID,
+    /** It is not known who is asking. */
+    UNAUTHENTICATED,
+    /** Asking is allowed again later. */
+    TOO_MANY
   }
 
   private final Kind kind;
   private final String code;
   private final transient List<FieldError> fieldErrors;
+  private final Duration retryAfter;
 
   public Failure(Kind kind, String code) {
-    this(kind, code, List.of());
+    this(kind, code, List.of(), null);
   }
 
-  private Failure(Kind kind, String code, List<FieldError> fieldErrors) {
+  private Failure(Kind kind, String code, List<FieldError> fieldErrors, Duration retryAfter) {
     super(code);
     this.kind = kind;
     this.code = code;
     this.fieldErrors = List.copyOf(fieldErrors);
+    this.retryAfter = retryAfter;
   }
 
   public static Failure invalidFields(List<FieldError> fieldErrors) {
-    return new Failure(Kind.INVALID, "INVALID_FIELDS", fieldErrors);
+    return new Failure(Kind.INVALID, "INVALID_FIELDS", fieldErrors, null);
+  }
+
+  public static Failure tooMany(String code, Duration retryAfter) {
+    return new Failure(Kind.TOO_MANY, code, List.of(), retryAfter);
   }
 
   public static Failure invalidField(String field, FieldError.Code code, String message) {
@@ -46,5 +57,10 @@ public class Failure extends RuntimeException {
 
   public List<FieldError> fieldErrors() {
     return fieldErrors;
+  }
+
+  /** How long to wait before asking again. Null unless the kind is {@link Kind#TOO_MANY}. */
+  public Duration retryAfter() {
+    return retryAfter;
   }
 }

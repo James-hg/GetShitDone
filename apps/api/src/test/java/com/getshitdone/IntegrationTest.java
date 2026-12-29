@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.getshitdone.identity.application.InvitationService;
 import com.getshitdone.identity.application.PasswordHasher;
+import com.getshitdone.identity.application.SignInAttempts;
 import com.getshitdone.identity.domain.EmailAddress;
+import com.getshitdone.support.Browser;
 import com.getshitdone.support.Database;
 import com.getshitdone.support.Http;
+import com.getshitdone.support.MutableClock;
 import com.getshitdone.support.TestOnlyBeans;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,6 +37,13 @@ abstract class IntegrationTest {
   static final String EMAIL = "sam@example.com";
   static final String PASSWORD = "seven quiet otters";
   static final String REGISTER = "/api/v1/auth/register";
+  static final String LOGIN = "/api/v1/auth/login";
+  static final String LOGOUT = "/api/v1/auth/logout";
+  static final String ME = "/api/v1/me";
+
+  /** Every address that a test logs in with. Their failed attempts are forgotten between tests. */
+  static final List<String> LOGIN_ADDRESSES =
+      List.of(EMAIL, "kim@example.com", "nobody@example.com");
 
   @DynamicPropertySource
   static void settings(DynamicPropertyRegistry properties) {
@@ -46,6 +57,8 @@ abstract class IntegrationTest {
 
   @Autowired JdbcClient jdbc;
   @Autowired InvitationService invitations;
+  @Autowired SignInAttempts attempts;
+  @Autowired MutableClock clock;
 
   @LocalServerPort int port;
 
@@ -54,7 +67,21 @@ abstract class IntegrationTest {
   @BeforeEach
   void startClean() {
     http = new Http(port, "__Host-csrf");
-    jdbc.sql("truncate users, allowed_accounts cascade").update();
+    clock.reset();
+    LOGIN_ADDRESSES.forEach(email -> attempts.succeeded(EmailAddress.of(email)));
+    jdbc.sql("truncate users, allowed_accounts, spring_session cascade").update();
+  }
+
+  /** Registers an account through the API. */
+  void register(String email, String password, String name) {
+    assertThat(http.register(email, invite(email), password, name).status()).isEqualTo(201);
+  }
+
+  /** A browser in which the account is logged in. */
+  Browser loggedIn(String email, String password) {
+    var browser = new Browser(http);
+    assertThat(browser.logIn(email, password).status()).isEqualTo(200);
+    return browser;
   }
 
   String invite(String email) {

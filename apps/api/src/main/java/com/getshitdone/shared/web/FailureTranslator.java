@@ -35,7 +35,10 @@ public class FailureTranslator {
   private static final Map<String, String> TITLES =
       Map.of(
           "INVALID_FIELDS", "Some fields need attention",
-          "INVITATION_INVALID", "This invitation cannot be used");
+          "INVITATION_INVALID", "This invitation cannot be used",
+          "BAD_CREDENTIALS", "The email or password is wrong",
+          "TOO_MANY_ATTEMPTS", "Too many attempts. Try again later",
+          "UNAUTHENTICATED", ApiError.UNAUTHENTICATED.title());
 
   private final JsonMapper json;
 
@@ -54,7 +57,14 @@ public class FailureTranslator {
     var status =
         switch (failure.kind()) {
           case INVALID -> 422;
+          case UNAUTHENTICATED -> 401;
+          case TOO_MANY -> 429;
         };
+    if (failure.retryAfter() != null) {
+      // Whole seconds, rounded up, so that nobody is told to come back too early.
+      var seconds = failure.retryAfter().plusNanos(999_999_999).toSeconds();
+      response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(seconds));
+    }
     var title = TITLES.getOrDefault(failure.code(), "The request was refused");
     write(request, response, status, failure.code(), title, failure.fieldErrors());
   }

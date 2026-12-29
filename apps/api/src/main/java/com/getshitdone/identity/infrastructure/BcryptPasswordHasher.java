@@ -19,4 +19,9 @@ class BcryptPasswordHasher implements PasswordHasher {
   public String hash(NewPassword password) {
     return encoder.encode(password.value());
   }
+
+  @Override
+  public boolean matches(String password, String hash) {
+    return encoder.matches(password, hash);
+  }
 }

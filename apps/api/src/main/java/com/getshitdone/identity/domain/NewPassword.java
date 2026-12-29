@@ -23,8 +23,7 @@ public final class NewPassword {
     if (raw == null || raw.isEmpty()) {
       throw refused(FieldError.Code.REQUIRED, "Enter a password");
     }
-    // The same accented letter can be typed as different characters on different devices.
-    var password = Normalizer.normalize(raw, Normalizer.Form.NFC);
+    var password = standardForm(raw);
     if (password.codePointCount(0, password.length()) < MIN_CHARACTERS) {
       throw refused(FieldError.Code.TOO_SHORT, "Use at least 15 characters");
     }
@@ -34,6 +33,14 @@ public final class NewPassword {
           "Use a shorter password. Accented letters and symbols count for more than one");
     }
     return new NewPassword(password);
+  }
+
+  /**
+   * The form a password is hashed in, so login must use it too. The same accented letter can be
+   * typed as different characters on different devices. It applies no length rule.
+   */
+  public static String standardForm(String raw) {
+    return Normalizer.normalize(raw, Normalizer.Form.NFC);
   }
 
   public String value() {

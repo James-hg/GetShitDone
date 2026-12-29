@@ -29,6 +29,10 @@ public final class Http {
     this.csrfCookieName = csrfCookieName;
   }
 
+  public String csrfCookieName() {
+    return csrfCookieName;
+  }
+
   public record Reply(HttpResponse<String> response) {
 
     public int status() {
@@ -111,6 +115,13 @@ public final class Http {
 
   public Reply register(String email, String token, String password, String name) {
     return post("/api/v1/auth/register", registration(email, token, password, name));
+  }
+
+  public static String login(String email, String password) {
+    var body = new LinkedHashMap<String, String>();
+    body.put("email", email);
+    body.put("password", password);
+    return json(body);
   }
 
   private HttpRequest request(

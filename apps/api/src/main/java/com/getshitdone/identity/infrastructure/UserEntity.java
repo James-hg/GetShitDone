@@ -1,5 +1,7 @@
 package com.getshitdone.identity.infrastructure;
 
+import com.getshitdone.identity.domain.Account;
+import com.getshitdone.shared.OwnerId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -25,5 +27,9 @@ class UserEntity {
     this.passwordHash = passwordHash;
     this.displayName = displayName;
     this.createdAt = createdAt;
+  }
+
+  Account toAccount() {
+    return new Account(new OwnerId(id), email, passwordHash, displayName);
   }
 }
