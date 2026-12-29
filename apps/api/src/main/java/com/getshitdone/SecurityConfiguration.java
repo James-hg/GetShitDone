@@ -20,22 +20,26 @@ import org.springframework.security.web.firewall.RequestRejectedHandler;
  * forgets to think about is closed.
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnWebApplication(type = Type.SERVLET)
 class SecurityConfiguration {
 
+  /** A bean, because login also uses it, to replace the token. */
   @Bean
-  SecurityFilterChain securityFilterChain(
-      HttpSecurity http,
-      FailureTranslator failures,
+  CookieCsrfTokenRepository csrfTokenRepository(
       @Value("${app.csrf-cookie.name}") String csrfCookieName,
-      @Value("${app.csrf-cookie.secure}") boolean csrfCookieSecure)
-      throws Exception {
+      @Value("${app.csrf-cookie.secure}") boolean csrfCookieSecure) {
     // Readable by our own script, which copies the value into the X-XSRF-TOKEN header.
     var csrfTokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
     csrfTokens.setCookieName(csrfCookieName);
     csrfTokens.setCookiePath("/");
     csrfTokens.setCookieCustomizer(cookie -> cookie.secure(csrfCookieSecure).sameSite("Lax"));
+    return csrfTokens;
+  }
 
+  @Bean
+  @ConditionalOnWebApplication(type = Type.SERVLET)
+  SecurityFilterChain securityFilterChain(
+      HttpSecurity http, FailureTranslator failures, CookieCsrfTokenRepository csrfTokens)
+      throws Exception {
     return http.authorizeHttpRequests(requests ->
             requests
                 // The server's own forward to /error, after a request has already failed.
@@ -43,7 +47,7 @@ class SecurityConfiguration {
                 .permitAll()
                 .requestMatchers(HttpMethod.GET, "/actuator/health")
                 .permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/v1/auth/register")
+                .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login")
                 .permitAll()
                 .anyRequest()
                 .authenticated())
@@ -65,6 +69,7 @@ class SecurityConfiguration {
 
   /** The firewall refuses odd URLs before the chain above runs. */
   @Bean
+  @ConditionalOnWebApplication(type = Type.SERVLET)
   RequestRejectedHandler requestRejectedHandler(FailureTranslator failures) {
     return (request, response, e) -> failures.write(request, response, ApiError.MALFORMED_REQUEST);
   }

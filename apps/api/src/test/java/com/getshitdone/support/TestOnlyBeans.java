@@ -8,6 +8,7 @@ import java.io.IOException;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.Ordered;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,6 +33,13 @@ public class TestOnlyBeans {
     String failure() {
       throw new IllegalStateException(INTERNAL_DETAIL);
     }
+  }
+
+  /** Takes the place of the application's clock. */
+  @Bean
+  @Primary
+  MutableClock testClock() {
+    return new MutableClock();
   }
 
   /** Fails outside Spring MVC, before security runs, when a request asks for it. */

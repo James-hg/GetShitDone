@@ -3,9 +3,12 @@ package com.getshitdone;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.getshitdone.identity.infrastructure.InviteCommand;
+import com.getshitdone.support.Browser;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,16 +21,24 @@ import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
-/** Acceptance case 14, with logging turned up far beyond what a deployment would use. */
+/**
+ * Acceptance case 14 of ID-01A and 12 of ID-03A, with logging turned up far beyond what a
+ * deployment would use.
+ */
 @ExtendWith(OutputCaptureExtension.class)
 class SecretsInLogsTest extends IntegrationTest {
 
-  /** Spring MVC logs request bodies at these levels, through their toString. */
+  /**
+   * Spring MVC logs request bodies at these levels, through their toString. Spring's JDBC logging
+   * is left alone: at TRACE it prints every SQL parameter, and Spring Session passes the session id
+   * as one.
+   */
   private static final List<String> LOGGERS =
       List.of(
           "com.getshitdone",
           "org.springframework.web",
           "org.springframework.security",
+          "org.springframework.session",
           "org.springframework.transaction",
           "org.hibernate.SQL",
           "org.hibernate.orm.jdbc.bind");
@@ -60,11 +71,7 @@ class SecretsInLogsTest extends IntegrationTest {
 
   @Test
   void neitherPasswordNorTokenReachesTheLog(CapturedOutput output) {
-    for (var name : LOGGERS) {
-      var configuration = logging.getLoggerConfiguration(name);
-      before.put(name, configuration == null ? null : configuration.getConfiguredLevel());
-      logging.setLogLevel(name, LogLevel.TRACE);
-    }
+    turnUp();
     var link = new ByteArrayOutputStream();
 
     var exit = command.run(EMAIL, new PrintStream(link, true, StandardCharsets.UTF_8), System.err);
@@ -78,5 +85,36 @@ class SecretsInLogsTest extends IntegrationTest {
         .as("the capture works, and request bodies are being logged")
         .contains("RegisterRequest[redacted]")
         .doesNotContain(PASSWORD, token);
+  }
+
+  @Test
+  void loginAndLogoutLogNoPasswordTokenOrSessionId(CapturedOutput output) {
+    turnUp();
+    var token = invite(EMAIL);
+    assertThat(http.register(EMAIL, token, PASSWORD, "Sam").status()).isEqualTo(201);
+    var browser = new Browser(http);
+    assertThat(browser.logIn(EMAIL, "not the right password").status()).isEqualTo(401);
+    var secrets = new ArrayList<>(List.of(PASSWORD, "not the right password", token));
+    secrets.add(browser.csrfToken());
+    assertThat(browser.logIn(EMAIL, PASSWORD).status()).isEqualTo(200);
+    var cookie = browser.cookie("__Host-session");
+    secrets.add(cookie);
+    secrets.add(new String(Base64.getDecoder().decode(cookie), StandardCharsets.UTF_8));
+    secrets.add(browser.csrfToken());
+    assertThat(browser.get(ME).status()).isEqualTo(200);
+    assertThat(browser.logOut().status()).isEqualTo(204);
+
+    assertThat(output.getAll())
+        .as("the capture works, and request bodies are being logged")
+        .contains("LoginRequest[redacted]")
+        .doesNotContain(secrets);
+  }
+
+  private void turnUp() {
+    for (var name : LOGGERS) {
+      var configuration = logging.getLoggerConfiguration(name);
+      before.put(name, configuration == null ? null : configuration.getConfiguredLevel());
+      logging.setLogLevel(name, LogLevel.TRACE);
+    }
   }
 }

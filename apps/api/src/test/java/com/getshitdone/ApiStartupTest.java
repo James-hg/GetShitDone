@@ -71,6 +71,6 @@ class ApiStartupTest {
             .query(String.class)
             .list();
 
-    assertThat(versions).containsExactly("001", "002", "003");
+    assertThat(versions).containsExactly("001", "002", "003", "004");
   }
 }

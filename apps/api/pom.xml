@@ -48,6 +48,11 @@
       <artifactId>spring-boot-starter-security</artifactId>
     </dependency>
     <dependency>
+      <!-- Keeps login sessions in PostgreSQL, so they survive a restart. -->
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-session-jdbc</artifactId>
+    </dependency>
+    <dependency>
       <!-- Flyway keeps PostgreSQL support apart from flyway-core, and the starter omits it. -->
       <groupId>org.flywaydb</groupId>
       <artifactId>flyway-database-postgresql</artifactId>

@@ -63,7 +63,10 @@ class SecurityTest extends IntegrationTest {
     "GET, /api/v1/test-only",
     "GET, /api/v1/nothing-here",
     "GET, /api/v1/auth/register",
-    "POST, /api/v1/auth/login",
+    "GET, /api/v1/auth/login",
+    "PUT, /api/v1/auth/login",
+    "GET, /api/v1/auth/logout",
+    "POST, /api/v1/auth/logout",
     "POST, /logout",
     "GET, /login",
     "GET, /error",
@@ -80,9 +83,10 @@ class SecurityTest extends IntegrationTest {
   }
 
   @Test
-  void healthAndRegisterArePublic() {
+  void healthRegisterAndLoginArePublic() {
     assertThat(http.get("/actuator/health").status()).isEqualTo(200);
     assertProblem(http.post(REGISTER, "{}"), 422, "INVALID_FIELDS");
+    assertProblem(http.post(LOGIN, "{}"), 401, "BAD_CREDENTIALS");
   }
 
   @Test
@@ -96,8 +100,10 @@ class SecurityTest extends IntegrationTest {
             http.post("/logout", null),
             http.register(EMAIL, token, PASSWORD, "Sam"));
 
-    replies.forEach(
-        reply -> assertThat(reply.cookies()).noneMatch(c -> c.startsWith("JSESSIONID")));
+    replies.forEach(reply ->
+        assertThat(reply.cookies())
+            .noneMatch(c -> c.startsWith("JSESSIONID") || c.startsWith("__Host-session")));
+    assertThat(count("spring_session")).isZero();
   }
 
   @Test
