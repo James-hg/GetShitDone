@@ -46,7 +46,7 @@ class CalendarItemTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"a\nb", "a\tb", "a\u0000b", "a\ud800b"})
+  @ValueSource(strings = {"a\nb", "a\tb", "a\u0000b", "a\ud800b", "a\u2028b", "a\u2029b"})
   void hiddenCharactersAreRefused(String title) {
     assertRefused(() -> titled(title), "title", FieldError.Code.INVALID_FORMAT);
   }
@@ -90,6 +90,9 @@ class CalendarItemTest {
         "America/Vancouver",
         LocalDateTime.parse(start),
         LocalDateTime.parse(end),
+        null,
+        null,
+        null,
         null,
         null);
   }

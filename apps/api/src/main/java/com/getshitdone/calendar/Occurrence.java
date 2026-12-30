@@ -10,7 +10,8 @@ import java.util.UUID;
  *
  * @param occurrenceKey tells the occurrences of one item apart
  * @param type the item's type, such as {@code EVENT}
- * @param categoryId null if the item has none
+ * @param categoryId null if the item has none, as is {@code location}
+ * @param version the item's version, which a change must name
  * @param startAt in the zone of the window that was asked for, as is {@code endAt}
  * @param timezone the item's own zone, in which {@code startLocal} and {@code endLocal} are read
  */
@@ -24,7 +25,9 @@ public record Occurrence(
     ZonedDateTime endAt,
     ZoneId timezone,
     LocalDateTime startLocal,
-    LocalDateTime endLocal) {
+    LocalDateTime endLocal,
+    String location,
+    long version) {
 
   /** Titles are private, so they stay out of logs. */
   @Override

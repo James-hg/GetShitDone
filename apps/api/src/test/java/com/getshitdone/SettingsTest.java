@@ -184,8 +184,8 @@ class SettingsTest extends IntegrationTest {
     var path = CATEGORIES + "/" + created.<String>read("$.id");
     var deleted = sam.delete(path);
 
-    assertThat(deleted.status()).isEqualTo(204);
-    assertThat(deleted.body()).isEmpty();
+    assertThat(deleted.status()).isEqualTo(200);
+    assertThat(deleted.<Integer>read("$.undo.seconds")).isEqualTo(30);
     assertThat(names(sam)).containsExactly("Health", "Personal", "School", "Work");
     assertProblem(sam.delete(path), 404, "NOT_FOUND");
   }
@@ -203,7 +203,7 @@ class SettingsTest extends IntegrationTest {
     assertThat(names(sam)).containsExactly("Caf\u00e9", "Health", "Personal", "School", "Work");
 
     // Sam's names do not count against Ana, who has removed her own.
-    assertThat(ana.delete(CATEGORIES + "/" + idOf(ana, "School")).status()).isEqualTo(204);
+    assertThat(ana.delete(CATEGORIES + "/" + idOf(ana, "School")).status()).isEqualTo(200);
     assertThat(add(ana, " school ", "#000000", true).status()).isEqualTo(201);
     assertThat(add(ana, "Caf\u00e9", "#000000", true).status()).isEqualTo(201);
   }

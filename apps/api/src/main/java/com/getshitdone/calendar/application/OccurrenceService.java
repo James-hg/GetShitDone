@@ -6,8 +6,6 @@ import com.getshitdone.calendar.OccurrenceQuery;
 import com.getshitdone.calendar.domain.CalendarItem;
 import com.getshitdone.shared.Failure;
 import com.getshitdone.shared.OwnerId;
-import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
@@ -67,10 +65,8 @@ class OccurrenceService implements OccurrenceQuery {
         own,
         // As stored. The end follows from the duration.
         item.start().local(),
-        local(range.end(), own));
-  }
-
-  private static LocalDateTime local(Instant instant, ZoneId zone) {
-    return LocalDateTime.ofInstant(instant, zone);
+        item.endLocal(),
+        item.location(),
+        item.version());
   }
 }

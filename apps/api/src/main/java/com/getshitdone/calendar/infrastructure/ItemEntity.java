@@ -34,6 +34,9 @@ class ItemEntity {
   private int durationMinutes;
   private UUID categoryId;
   private boolean countsTowardWorkload;
+  private boolean blocksAvailability;
+  private String description;
+  private String location;
   private long version;
   private Instant createdAt;
 
@@ -43,6 +46,12 @@ class ItemEntity {
   ItemEntity(UUID ownerId, CalendarItem item, Instant createdAt) {
     this.id = item.id();
     this.ownerId = ownerId;
+    this.createdAt = createdAt;
+    set(item);
+  }
+
+  /** Takes everything that a change can alter. */
+  void set(CalendarItem item) {
     this.type = item.type().name();
     this.title = item.title();
     this.startLocal = item.start().local();
@@ -51,8 +60,14 @@ class ItemEntity {
     this.durationMinutes = Math.toIntExact(item.duration().toMinutes());
     this.categoryId = item.categoryId();
     this.countsTowardWorkload = item.countsTowardWorkload();
+    this.blocksAvailability = item.blocksAvailability();
+    this.description = item.description();
+    this.location = item.location();
     this.version = item.version();
-    this.createdAt = createdAt;
+  }
+
+  boolean belongsTo(UUID owner) {
+    return ownerId.equals(owner);
   }
 
   CalendarItem toItem() {
@@ -67,6 +82,9 @@ class ItemEntity {
         Duration.ofMinutes(durationMinutes),
         categoryId,
         countsTowardWorkload,
+        blocksAvailability,
+        description,
+        location,
         version);
   }
 }

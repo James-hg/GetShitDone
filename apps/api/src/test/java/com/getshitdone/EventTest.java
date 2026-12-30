@@ -38,6 +38,10 @@ class EventTest extends ItemTest {
     expected.put("startAt", "2027-01-04T09:00:00-07:00");
     expected.put("endAt", "2027-01-04T11:00:00-07:00");
     expected.put("countsTowardWorkload", true);
+    expected.put("blocksAvailability", true);
+    expected.put("description", null);
+    expected.put("location", null);
+    expected.put("version", 0);
     assertThat(saved.<Map<String, Object>>read("$")).isEqualTo(expected);
 
     var read = sam.get(saved.header("Location"));
@@ -123,7 +127,7 @@ class EventTest extends ItemTest {
     var sam = sam();
     var ana = ana();
     var deleted = categoryId(ana, "Health");
-    assertThat(ana.delete(CATEGORIES + "/" + deleted).status()).isEqualTo(204);
+    assertThat(ana.delete(CATEGORIES + "/" + deleted).status()).isEqualTo(200);
 
     var replies =
         List.of(categoryId(sam, "School"), UUID.randomUUID().toString(), deleted).stream()
@@ -280,12 +284,13 @@ class EventTest extends ItemTest {
     var inSchool = save(sam, event("categoryId", school));
     var atWork = save(sam, event("categoryId", categoryId(sam, "Work")));
 
-    assertThat(sam.delete(CATEGORIES + "/" + school).status()).isEqualTo(204);
+    assertThat(sam.delete(CATEGORIES + "/" + school).status()).isEqualTo(200);
 
     var after = sam.get(inSchool.header("Location"));
     assertThat(after.status()).isEqualTo(200);
     Map<String, Object> expected = inSchool.read("$");
     expected.put("categoryId", null);
+    expected.put("version", 1);
     assertThat(after.<Map<String, Object>>read("$")).isEqualTo(expected);
     assertThat(after.<Boolean>read("$.countsTowardWorkload")).isTrue();
     assertThat(after.header("ETag")).isEqualTo("\"1\"");

@@ -33,15 +33,18 @@ public class FailureTranslator {
 
   /** Titles for the codes that business rules use. */
   private static final Map<String, String> TITLES =
-      Map.of(
-          "ALREADY_SAVED", "This was already saved",
-          "INVALID_FIELDS", "Some fields need attention",
-          "INVITATION_INVALID", "This invitation cannot be used",
-          "BAD_CREDENTIALS", "The email or password is wrong",
-          "TOO_MANY_ATTEMPTS", "Too many attempts. Try again later",
-          "TOO_MANY_RESULTS", "Too many events in these dates",
-          "UNAUTHENTICATED", ApiError.UNAUTHENTICATED.title(),
-          "NOT_FOUND", ApiError.NOT_FOUND.title());
+      Map.ofEntries(
+          Map.entry("ALREADY_SAVED", "This was already saved"),
+          Map.entry("CHANGED_SINCE", "This has changed since you opened it"),
+          Map.entry("VERSION_REQUIRED", "Say which version you changed"),
+          Map.entry("UNDO_UNAVAILABLE", "This can no longer be undone"),
+          Map.entry("INVALID_FIELDS", "Some fields need attention"),
+          Map.entry("INVITATION_INVALID", "This invitation cannot be used"),
+          Map.entry("BAD_CREDENTIALS", "The email or password is wrong"),
+          Map.entry("TOO_MANY_ATTEMPTS", "Too many attempts. Try again later"),
+          Map.entry("TOO_MANY_RESULTS", "Too many events in these dates"),
+          Map.entry("UNAUTHENTICATED", ApiError.UNAUTHENTICATED.title()),
+          Map.entry("NOT_FOUND", ApiError.NOT_FOUND.title()));
 
   private final JsonMapper json;
 
@@ -62,6 +65,8 @@ public class FailureTranslator {
           case INVALID -> 422;
           case NOT_FOUND -> 404;
           case CONFLICT -> 409;
+          case OUT_OF_DATE -> 412;
+          case VERSION_MISSING -> 428;
           case UNAUTHENTICATED -> 401;
           case TOO_MANY -> 429;
         };

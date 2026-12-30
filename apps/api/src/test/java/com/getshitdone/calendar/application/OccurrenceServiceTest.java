@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -62,7 +63,17 @@ class OccurrenceServiceTest {
     var number = read.incrementAndGet();
     var start = LocalDateTime.parse(number % 2 == 0 ? "2027-01-05T09:00" : "2027-01-02T09:00");
     return CalendarItem.create(
-        UUID.randomUUID(), "EVENT", "a", "UTC", start, start.plusHours(1), null, null);
+        UUID.randomUUID(),
+        "EVENT",
+        "a",
+        "UTC",
+        start,
+        start.plusHours(1),
+        null,
+        null,
+        null,
+        null,
+        null);
   }
 
   private OccurrenceService over(Stream<CalendarItem> rows) {
@@ -75,6 +86,26 @@ class OccurrenceServiceTest {
 
           @Override
           public Optional<CalendarItem> find(OwnerId owner, UUID id) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public Optional<CalendarItem> lock(OwnerId owner, UUID id) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public Map<UUID, Long> lockInCategory(OwnerId owner, UUID categoryId) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public CalendarItem update(OwnerId owner, CalendarItem item) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public void delete(OwnerId owner, UUID id) {
             throw new UnsupportedOperationException();
           }
 

@@ -10,6 +10,7 @@ import jakarta.persistence.EntityManager;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
@@ -46,19 +47,20 @@ class OccurrenceTest extends ItemTest {
     var reply = week(sam, VANCOUVER);
 
     assertThat(reply.status()).isEqualTo(200);
-    assertThat(reply.<List<Map<String, Object>>>read("$"))
-        .containsExactly(
-            Map.of(
-                "itemId", id,
-                "occurrenceKey", "once",
-                "type", "EVENT",
-                "title", "Java lecture",
-                "categoryId", school,
-                "startAt", "2027-01-04T09:00:00-07:00",
-                "endAt", "2027-01-04T11:00:00-07:00",
-                "timezone", VANCOUVER,
-                "startLocal", "2027-01-04T09:00",
-                "endLocal", "2027-01-04T11:00"));
+    var expected = new HashMap<String, Object>();
+    expected.put("itemId", id);
+    expected.put("occurrenceKey", "once");
+    expected.put("type", "EVENT");
+    expected.put("title", "Java lecture");
+    expected.put("categoryId", school);
+    expected.put("startAt", "2027-01-04T09:00:00-07:00");
+    expected.put("endAt", "2027-01-04T11:00:00-07:00");
+    expected.put("timezone", VANCOUVER);
+    expected.put("startLocal", "2027-01-04T09:00");
+    expected.put("endLocal", "2027-01-04T11:00");
+    expected.put("location", null);
+    expected.put("version", 0);
+    assertThat(reply.<List<Map<String, Object>>>read("$")).containsExactly(expected);
   }
 
   /** Acceptance 2. */
@@ -415,10 +417,10 @@ class OccurrenceTest extends ItemTest {
   private void insert(int howMany, String startLocal) {
     jdbc.sql(
             "insert into calendar_items (id, owner_id, type, title, start_local, timezone,"
-                + " start_offset_seconds, duration_minutes, counts_toward_workload, version,"
-                + " created_at)"
+                + " start_offset_seconds, duration_minutes, counts_toward_workload,"
+                + " blocks_availability, version, created_at)"
                 + " select gen_random_uuid(), ?, 'EVENT', 'Many', ?::timestamp,"
-                + " 'America/Vancouver', -25200, 30, false, 0, now()"
+                + " 'America/Vancouver', -25200, 30, false, true, 0, now()"
                 + " from generate_series(1, ?)")
         .params(samsId(), startLocal, howMany)
         .update();

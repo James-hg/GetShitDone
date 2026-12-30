@@ -9,8 +9,8 @@ final class ItemTitle {
 
   private static final int MAX_LENGTH = 255;
 
-  /** Control characters, and halves of a character. PostgreSQL cannot store some of them. */
-  private static final Pattern UNPRINTABLE = Pattern.compile("[\\p{Cc}\\p{Cs}]");
+  /** Control characters, line and paragraph separators, and halves of a character. */
+  private static final Pattern UNPRINTABLE = Pattern.compile("[\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}]");
 
   private ItemTitle() {}
 

@@ -17,7 +17,10 @@ public record CreateItemCommand(
     Sent<LocalDateTime> startLocal,
     Sent<LocalDateTime> endLocal,
     Sent<UUID> categoryId,
-    Boolean countsTowardWorkload) {
+    Boolean countsTowardWorkload,
+    Boolean blocksAvailability,
+    String description,
+    String location) {
 
   /** A value that was read from text. Both are null if it was not sent. */
   public record Sent<T>(String text, T value) {
@@ -42,6 +45,13 @@ public record CreateItemCommand(
     add(sha, endLocal.text());
     add(sha, categoryId.text());
     add(sha, countsTowardWorkload == null ? null : countsTowardWorkload.toString());
+    // Added only if one was sent, so that a request without them keeps the digest that it had
+    // before they existed, and a key claimed then still replays.
+    if (blocksAvailability != null || description != null || location != null) {
+      add(sha, blocksAvailability == null ? null : blocksAvailability.toString());
+      add(sha, description);
+      add(sha, location);
+    }
     return sha.digest();
   }
 

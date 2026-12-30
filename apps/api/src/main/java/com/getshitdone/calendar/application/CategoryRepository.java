@@ -37,6 +37,12 @@ public interface CategoryRepository {
    */
   boolean lock(OwnerId owner, UUID id);
 
+  /**
+   * Keeps the category from being deleted until the transaction ends, so that an item may join it.
+   * Take it before locking any item. Empty means that this owner has no such category.
+   */
+  Optional<Category> hold(OwnerId owner, UUID id);
+
   /** Returns false if this owner has no such category. */
   boolean delete(OwnerId owner, UUID id);
 }
