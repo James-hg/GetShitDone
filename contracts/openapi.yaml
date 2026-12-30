@@ -261,9 +261,14 @@ paths:
     delete:
       operationId: deleteCategory
       summary: Delete a category
+      description: Its items stay, without a category. Undoing puts the category back on them.
       responses:
-        "204":
+        "200":
           description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deleted"
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "404":
@@ -348,6 +353,99 @@ paths:
           $ref: "#/components/responses/Unauthenticated"
         "404":
           $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: changeItem
+      summary: Change some of an item
+      description: |
+        An omitted field is left alone. A null clears it, where the field allows that.
+
+        `If-Match` says which version the change was made from. If the item has changed since, the
+        answer is 412 `CHANGED_SINCE` and nothing is saved. A change that leaves nothing different
+        succeeds whatever the version, and does not raise it, so sending a change again after a
+        lost answer is safe.
+      parameters:
+        - $ref: "#/components/parameters/ItemId"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemChange"
+            example:
+              startLocal: 2027-01-04T10:00
+              endLocal: 2027-01-04T12:00
+              timezone: America/Vancouver
+      responses:
+        "200":
+          description: The item as it is now
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemChanged"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/ChangedSince"
+        "422":
+          $ref: "#/components/responses/InvalidFields"
+        "428":
+          $ref: "#/components/responses/VersionRequired"
+    delete:
+      operationId: deleteItem
+      summary: Delete an item
+      description: Deleting it again from the same version, while it can still be undone, gives the
+        same answer. After that it is 404.
+      parameters:
+        - $ref: "#/components/parameters/ItemId"
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deleted"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/ChangedSince"
+        "428":
+          $ref: "#/components/responses/VersionRequired"
+
+  /undo:
+    post:
+      operationId: undo
+      summary: Put back what a change or deletion replaced
+      description: |
+        Everything goes back, or nothing does. Items get a new version. An item whose category has
+        gone since comes back without one. Sending the same token again succeeds and changes
+        nothing more.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UndoRequest"
+      responses:
+        "204":
+          description: Put back
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "409":
+          description: "`UNDO_UNAVAILABLE`. The token is unknown, too old or another account's, or
+            something it covers has changed since. The answer does not say which"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
 
   /occurrences:
     get:
@@ -399,6 +497,23 @@ paths:
                 $ref: "#/components/schemas/Problem"
 
 components:
+  parameters:
+    ItemId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The item's `version` in quotes, such as `"4"`. Missing is 428. Anything else,
+        such as `*`, a list or a weak tag, is 400
+      schema:
+        type: string
+
   headers:
     ETag:
       description: The item's version, in quotes. It changes whenever the item does
@@ -428,6 +543,18 @@ components:
     NotFound:
       description: "`NOT_FOUND`. The same for something missing and something that belongs to another
         account"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ChangedSince:
+      description: "`CHANGED_SINCE`. The item has changed since that version. Nothing was saved"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    VersionRequired:
+      description: "`VERSION_REQUIRED`. There was no `If-Match`"
       content:
         application/problem+json:
           schema:
@@ -567,6 +694,86 @@ components:
         countsTowardWorkload:
           type: [boolean, "null"]
           description: Omitted or null takes the category's setting, or false without a category
+        blocksAvailability:
+          type: [boolean, "null"]
+          description: Omitted or null is true
+        description:
+          type: [string, "null"]
+          description: Plain text. At most 5,000 characters. Line breaks and tabs are allowed, and
+            every line break is saved as `\n`. Trimmed at both ends. Blank is saved as null
+        location:
+          type: [string, "null"]
+          description: At most 255 characters, on one line. Trimmed. Blank is saved as null
+
+    ItemChange:
+      type: object
+      description: |
+        `startLocal`, `endLocal` and `timezone` go together: sending one without the others is
+        `REQUIRED` on those missing. If all three equal what is saved, the times stay exactly as
+        they are.
+      properties:
+        title:
+          type: string
+          description: As in `NewItem`. Null is `REQUIRED`
+        timezone:
+          type: string
+        startLocal:
+          type: string
+        endLocal:
+          type: string
+        categoryId:
+          type: [string, "null"]
+          format: uuid
+          description: Null removes the category
+        countsTowardWorkload:
+          type: [boolean, "null"]
+          description: Null takes the category's setting afresh. So does omitting it when the category
+            changes
+        blocksAvailability:
+          type: [boolean, "null"]
+          description: Null is true
+        description:
+          type: [string, "null"]
+        location:
+          type: [string, "null"]
+
+    Undo:
+      type: object
+      required: [token, seconds]
+      properties:
+        token:
+          type: string
+          format: uuid
+        seconds:
+          type: integer
+          description: How long to offer it. The server allows a little longer
+
+    ItemChanged:
+      type: object
+      required: [item, undo]
+      properties:
+        item:
+          $ref: "#/components/schemas/Item"
+        undo:
+          description: Null if nothing was changed, or if it can no longer be undone
+          oneOf:
+            - $ref: "#/components/schemas/Undo"
+            - type: "null"
+
+    Deleted:
+      type: object
+      required: [undo]
+      properties:
+        undo:
+          $ref: "#/components/schemas/Undo"
+
+    UndoRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          format: uuid
 
     Item:
       type: object
@@ -581,10 +788,16 @@ components:
         - endAt
         - categoryId
         - countsTowardWorkload
+        - blocksAvailability
+        - description
+        - location
+        - version
       properties:
         id:
           type: string
           format: uuid
+        version:
+          $ref: "#/components/schemas/Version"
         type:
           type: string
           enum: [EVENT]
@@ -608,6 +821,18 @@ components:
           format: uuid
         countsTowardWorkload:
           type: boolean
+        blocksAvailability:
+          type: boolean
+        description:
+          type: [string, "null"]
+        location:
+          type: [string, "null"]
+
+    Version:
+      type: integer
+      format: int64
+      description: Rises with every change. Send it in `If-Match`. Use this and not the `ETag` header,
+        which a host in between may rewrite
 
     Occurrence:
       type: object
@@ -622,10 +847,14 @@ components:
         - timezone
         - startLocal
         - endLocal
+        - location
+        - version
       properties:
         itemId:
           type: string
           format: uuid
+        version:
+          $ref: "#/components/schemas/Version"
         occurrenceKey:
           type: string
           description: Tells the occurrences of one item apart. Do not read a meaning into it
@@ -653,6 +882,8 @@ components:
           description: The clock reading in the item's own zone, such as `2027-01-04T09:00`
         endLocal:
           type: string
+        location:
+          type: [string, "null"]
 
     Problem:
       type: object

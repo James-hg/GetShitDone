@@ -58,6 +58,10 @@ async function has(request: APIRequestContext, ...events: Seed[]) {
           type: "EVENT" as const,
           title,
           timezone: zone,
+          blocksAvailability: true,
+          description: null,
+          location: null,
+          version: 0,
           startLocal: start,
           endLocal: end,
           // The stub works out what it answers from the readings.

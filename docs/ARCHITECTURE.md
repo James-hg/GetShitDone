@@ -286,6 +286,7 @@ Rules 1 to 6 are enforced since ENV-01A, rules 8 to 10 since ID-01A, and rule 7 
 - 23 December 2026: ARCH-01 accepted, including separate domain and JPA classes.
 - 27 December 2026: the [wave 1 design](design/wave-1-accounts.md) for accounts, and one origin for web and API.
 - 29 December 2026: the [wave 3 design](design/wave-3-first-event.md) for creating an event and seeing it in Today and Week.
+- 30 December 2026: the [wave 4 design](design/wave-4-everyday-editing.md) for editing, undo, all-day items, other kinds, and Day and Month.
 - 23 December 2026: a saved 09:00 lecture stays at 09:00 local time when clock rules change. [ADR 0002](adr/0002-local-time-is-the-record.md).
 
 **For later design tickets**

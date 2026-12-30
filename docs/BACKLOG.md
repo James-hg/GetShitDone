@@ -1,12 +1,12 @@
 # Backlog · v0.1 Calendar Foundation
 
-Updated 29 December 2026 · [How we work](DELIVERY.md)
+Updated 30 December 2026 · [How we work](DELIVERY.md)
 
 Ticket ids ending in `A` belong to the API developer and `W` to the Web developer. Only tickets listed under Now have a full specification. The rest are outlines, written up once their design is finished, so that they rest on decisions and not guesses.
 
 ## Now
 
-Nothing is being built. Wave 4 waits for its design.
+**Wave 4, first half:** changing, moving, deleting and undoing. [CAL-03A](tickets/CAL-03A.md) and [CAL-03W](tickets/CAL-03W.md).
 
 Wave 0 is complete ([ENV-01A](tickets/ENV-01A.md), [ENV-01W](tickets/ENV-01W.md)). On 27 December 2026 both apps ran together from a fresh clone.
 
@@ -18,7 +18,7 @@ Wave 3 is complete ([CAL-01A](tickets/CAL-01A.md), [CAL-01W](tickets/CAL-01W.md)
 
 **Known limits:** a saved event cannot be changed until wave 4. The Add event page needs HTTPS or `localhost`. After adding an event in another time zone near midnight on Sunday, Calendar can open on the week beside it. One browser test, where Today did not appear after logging in, failed once in CI without an explanation. If the server refused a device's time zone, that person could not register, because the form shows the zone but cannot change it. After a failed session check, "Try again" loses keyboard focus.
 
-**Next for the leads:** the undo and conflict design, which unlocks wave 4. OPS-01 waits for James to create the hosting accounts.
+**Next for the leads:** the contract and tickets for the second half of wave 4. OPS-01 waits for James to create the hosting accounts.
 
 ## Waves
 
@@ -30,7 +30,7 @@ Within a wave the two columns run in parallel. Tickets in one column run in orde
 | 1 Accounts | ID-01A, ID-03A | ID-01W, ID-03W | [Wave 1 design](design/wave-1-accounts.md) (done) |
 | 2 Settings | PREF-01A | PREF-01W | [Wave 2 design](design/wave-2-settings.md) (done) |
 | 3 First event | CAL-01A, CAL-02A | CAL-01W, CAL-02W | [Wave 3 design](design/wave-3-first-event.md) (done) |
-| 4 Everyday editing | CAL-03A, CAL-08A | CAL-03W, CAL-07W | Undo and conflict design |
+| 4 Everyday editing | CAL-03A, CAL-09A, CAL-08A | CAL-03W, CAL-09W, CAL-07W, CAL-10W | [Wave 4 design](design/wave-4-everyday-editing.md) (done) |
 | 5 Recurrence | CAL-04A, CAL-05A | CAL-04W, CAL-05W | Series splitting design |
 | 6 Around events | CAL-06A, PREF-02A | CAL-06W, PREF-02W | Occurrence state design |
 | 7 Feed and first run | FEED-01A, ONB-01A, ID-02A | FEED-01W, ONB-01W, ID-02W | Feed threat review |
@@ -71,11 +71,14 @@ ARCH-09, ARCH-10, ARCH-11 and ARCH-13 are settled a part at a time inside the ti
 | CAL-02A | Occurrences in a date range | CAL-01A |
 | CAL-01W | Create-event form | PREF-01W |
 | CAL-02W | Today and Week views | CAL-01W |
-| CAL-03A | Edit, move, delete, undo, all item types, all-day | CAL-02A |
+| CAL-03A | Edit, move, delete, undo, description, location | CAL-02A |
 | CAL-03W | The same in the interface | CAL-02W |
+| CAL-09A | All-day items, Work Blocks, Free Blocks, reminders | CAL-03A |
+| CAL-09W | The same in the interface | CAL-03W |
 | CAL-08A | Recurrence engine, a pure Java calculation. *Independent* | ENV-01A |
 | CAL-04A | Create recurring items and show them in date ranges | CAL-02A, CAL-08A |
-| CAL-07W | Day and Month views | CAL-02W |
+| CAL-07W | Day and Month views | CAL-09W |
+| CAL-10W | Dragging and resizing with a mouse. Can move later without blocking anything | CAL-07W |
 | CAL-05A | This one, this and future, whole series. Splitting and exceptions | CAL-03A, CAL-04A |
 | CAL-04W | Recurrence editor | CAL-03W |
 | CAL-05W | Scope choices and conflict messages | CAL-04W |
@@ -101,11 +104,11 @@ ARCH-09, ARCH-10, ARCH-11 and ARCH-13 are settled a part at a time inside the ti
 | Group | Tickets |
 |---|---|
 | 1 Day, week, month | CAL-02W, CAL-07W |
-| 2 Item editing and moves | CAL-01A, CAL-01W, CAL-03A, CAL-03W |
+| 2 Item editing and moves | CAL-01A, CAL-01W, CAL-03A, CAL-03W, CAL-10W |
 | 3 Recurrence and exceptions | CAL-08A, CAL-04A, CAL-04W, CAL-05A, CAL-05W |
-| 4 All-day | CAL-03A, CAL-03W |
+| 4 All-day | CAL-09A, CAL-09W |
 | 5 Categories and colors | PREF-01A, PREF-01W |
-| 6 Work and Free Blocks | CAL-03A, CAL-03W |
+| 6 Work and Free Blocks | CAL-09A, CAL-09W |
 | 7 Today | CAL-02A, CAL-02W |
 | 8 Persistent login | ID-03A, ID-03W |
 | 9 Persistence and isolation | ID-03A, PREF-01A, OPS-02 |

@@ -132,7 +132,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a category */
+        /**
+         * Delete a category
+         * @description Its items stay, without a category. Undoing puts the category back on them.
+         */
         delete: operations["deleteCategory"];
         options?: never;
         head?: never;
@@ -176,6 +179,41 @@ export interface paths {
         get: operations["getItem"];
         put?: never;
         post?: never;
+        /**
+         * Delete an item
+         * @description Deleting it again from the same version, while it can still be undone, gives the same answer. After that it is 404.
+         */
+        delete: operations["deleteItem"];
+        options?: never;
+        head?: never;
+        /**
+         * Change some of an item
+         * @description An omitted field is left alone. A null clears it, where the field allows that.
+         *
+         *     `If-Match` says which version the change was made from. If the item has changed since, the
+         *     answer is 412 `CHANGED_SINCE` and nothing is saved. A change that leaves nothing different
+         *     succeeds whatever the version, and does not raise it, so sending a change again after a
+         *     lost answer is safe.
+         */
+        patch: operations["changeItem"];
+        trace?: never;
+    };
+    "/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put back what a change or deletion replaced
+         * @description Everything goes back, or nothing does. Items get a new version. An item whose category has
+         *     gone since comes back without one. Sending the same token again succeeds and changes
+         *     nothing more.
+         */
+        post: operations["undo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -279,10 +317,58 @@ export interface components {
             categoryId?: string | null;
             /** @description Omitted or null takes the category's setting, or false without a category */
             countsTowardWorkload?: boolean | null;
+            /** @description Omitted or null is true */
+            blocksAvailability?: boolean | null;
+            /** @description Plain text. At most 5,000 characters. Line breaks and tabs are allowed, and every line break is saved as `\n`. Trimmed at both ends. Blank is saved as null */
+            description?: string | null;
+            /** @description At most 255 characters, on one line. Trimmed. Blank is saved as null */
+            location?: string | null;
+        };
+        /**
+         * @description `startLocal`, `endLocal` and `timezone` go together: sending one without the others is
+         *     `REQUIRED` on those missing. If all three equal what is saved, the times stay exactly as
+         *     they are.
+         */
+        ItemChange: {
+            /** @description As in `NewItem`. Null is `REQUIRED` */
+            title?: string;
+            timezone?: string;
+            startLocal?: string;
+            endLocal?: string;
+            /**
+             * Format: uuid
+             * @description Null removes the category
+             */
+            categoryId?: string | null;
+            /** @description Null takes the category's setting afresh. So does omitting it when the category changes */
+            countsTowardWorkload?: boolean | null;
+            /** @description Null is true */
+            blocksAvailability?: boolean | null;
+            description?: string | null;
+            location?: string | null;
+        };
+        Undo: {
+            /** Format: uuid */
+            token: string;
+            /** @description How long to offer it. The server allows a little longer */
+            seconds: number;
+        };
+        ItemChanged: {
+            item: components["schemas"]["Item"];
+            /** @description Null if nothing was changed, or if it can no longer be undone */
+            undo: components["schemas"]["Undo"] | null;
+        };
+        Deleted: {
+            undo: components["schemas"]["Undo"];
+        };
+        UndoRequest: {
+            /** Format: uuid */
+            token: string;
         };
         Item: {
             /** Format: uuid */
             id: string;
+            version: components["schemas"]["Version"];
             /** @enum {string} */
             type: "EVENT";
             title: string;
@@ -299,10 +385,19 @@ export interface components {
             /** Format: uuid */
             categoryId: string | null;
             countsTowardWorkload: boolean;
+            blocksAvailability: boolean;
+            description: string | null;
+            location: string | null;
         };
+        /**
+         * Format: int64
+         * @description Rises with every change. Send it in `If-Match`. Use this and not the `ETag` header, which a host in between may rewrite
+         */
+        Version: number;
         Occurrence: {
             /** Format: uuid */
             itemId: string;
+            version: components["schemas"]["Version"];
             /** @description Tells the occurrences of one item apart. Do not read a meaning into it */
             occurrenceKey: string;
             /** @enum {string} */
@@ -322,6 +417,7 @@ export interface components {
             /** @description The clock reading in the item's own zone, such as `2027-01-04T09:00` */
             startLocal: string;
             endLocal: string;
+            location: string | null;
         };
         Problem: {
             status: number;
@@ -369,6 +465,24 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description `CHANGED_SINCE`. The item has changed since that version. Nothing was saved */
+        ChangedSince: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description `VERSION_REQUIRED`. There was no `If-Match` */
+        VersionRequired: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description `INVALID_FIELDS` */
         InvalidFields: {
             headers: {
@@ -379,7 +493,11 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        ItemId: string;
+        /** @description The item's `version` in quotes, such as `"4"`. Missing is 428. Anything else, such as `*`, a list or a weak tag, is 400 */
+        IfMatch: string;
+    };
     requestBodies: never;
     headers: {
         /** @description The item's version, in quotes. It changes whenever the item does */
@@ -645,11 +763,13 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
             };
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
@@ -758,6 +878,109 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    deleteItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The item's `version` in quotes, such as `"4"`. Missing is 428. Anything else, such as `*`, a list or a weak tag, is 400 */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                id: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["ChangedSince"];
+            428: components["responses"]["VersionRequired"];
+        };
+    };
+    changeItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The item's `version` in quotes, such as `"4"`. Missing is 428. Anything else, such as `*`, a list or a weak tag, is 400 */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                id: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "startLocal": "2027-01-04T10:00",
+                 *       "endLocal": "2027-01-04T12:00",
+                 *       "timezone": "America/Vancouver"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ItemChange"];
+            };
+        };
+        responses: {
+            /** @description The item as it is now */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemChanged"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["ChangedSince"];
+            422: components["responses"]["InvalidFields"];
+            428: components["responses"]["VersionRequired"];
+        };
+    };
+    undo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoRequest"];
+            };
+        };
+        responses: {
+            /** @description Put back */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `UNDO_UNAVAILABLE`. The token is unknown, too old or another account's, or something it covers has changed since. The answer does not say which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     listOccurrences: {

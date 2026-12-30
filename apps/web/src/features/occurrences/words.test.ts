@@ -21,6 +21,8 @@ function occurrence(
     startLocal: local?.start ?? start,
     endLocal: local?.end ?? end,
     timezone: local?.zone ?? "America/Toronto",
+    location: null,
+    version: 0,
   };
 }
 

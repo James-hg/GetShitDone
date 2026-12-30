@@ -561,6 +561,10 @@ function createItem(
     categoryId,
     countsTowardWorkload:
       sent.countsTowardWorkload ?? chosen?.countsTowardWorkload ?? false,
+    blocksAvailability: sent.blocksAvailability ?? true,
+    description: sent.description?.trim() || null,
+    location: sent.location?.trim() || null,
+    version: 0,
   };
   data.items.push(item);
   keys.set(key, { digest, itemId: item.id });
@@ -640,6 +644,8 @@ function sendOccurrences(response: ServerResponse, query: URLSearchParams) {
       timezone: item.timezone,
       startLocal: item.startLocal,
       endLocal: item.endLocal,
+      location: item.location,
+      version: item.version,
     }),
   );
   sendJson(response, 200, occurrences);
