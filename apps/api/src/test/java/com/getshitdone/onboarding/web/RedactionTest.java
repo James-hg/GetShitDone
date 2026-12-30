@@ -22,8 +22,8 @@ class RedactionTest {
   void printingThemShowsNeitherPasswordNorToken() {
     var holders =
         List.of(
-            new RegisterRequest("sam@example.com", TOKEN, PASSWORD, "Sam"),
-            new RegisterCommand("sam@example.com", TOKEN, PASSWORD, "Sam"),
+            new RegisterRequest("sam@example.com", TOKEN, PASSWORD, "Sam", "UTC"),
+            new RegisterCommand("sam@example.com", TOKEN, PASSWORD, "Sam", "UTC"),
             new NewAccount("sam@example.com", TOKEN, PASSWORD, "Sam"),
             NewPassword.of(PASSWORD),
             new Account(new OwnerId(UUID.randomUUID()), "sam@example.com", PASSWORD, "Sam"),

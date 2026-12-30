@@ -38,7 +38,8 @@ public class FailureTranslator {
           "INVITATION_INVALID", "This invitation cannot be used",
           "BAD_CREDENTIALS", "The email or password is wrong",
           "TOO_MANY_ATTEMPTS", "Too many attempts. Try again later",
-          "UNAUTHENTICATED", ApiError.UNAUTHENTICATED.title());
+          "UNAUTHENTICATED", ApiError.UNAUTHENTICATED.title(),
+          "NOT_FOUND", ApiError.NOT_FOUND.title());
 
   private final JsonMapper json;
 
@@ -57,6 +58,7 @@ public class FailureTranslator {
     var status =
         switch (failure.kind()) {
           case INVALID -> 422;
+          case NOT_FOUND -> 404;
           case UNAUTHENTICATED -> 401;
           case TOO_MANY -> 429;
         };

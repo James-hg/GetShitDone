@@ -29,6 +29,20 @@ public final class Browser {
     return send("POST", path, headers(), body);
   }
 
+  public Http.Reply patch(String path, String body) {
+    if (csrfToken() == null) {
+      get("/api/v1/me");
+    }
+    return send("PATCH", path, headers(), body);
+  }
+
+  public Http.Reply delete(String path) {
+    if (csrfToken() == null) {
+      get("/api/v1/me");
+    }
+    return send("DELETE", path, headers(), null);
+  }
+
   public Http.Reply logIn(String email, String password) {
     return post("/api/v1/auth/login", Http.login(email, password));
   }

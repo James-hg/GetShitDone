@@ -1,8 +1,10 @@
 package com.getshitdone.onboarding.application;
 
+import com.getshitdone.calendar.CategorySetup;
 import com.getshitdone.identity.AccountCreation;
 import com.getshitdone.identity.AccountSummary;
 import com.getshitdone.identity.NewAccount;
+import com.getshitdone.preferences.PreferencesSetup;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,10 +15,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class RegisterAccountService {
 
   private final AccountCreation accounts;
+  private final PreferencesSetup preferences;
+  private final CategorySetup categories;
   private final OnboardingProgressRepository progress;
 
-  RegisterAccountService(AccountCreation accounts, OnboardingProgressRepository progress) {
+  RegisterAccountService(
+      AccountCreation accounts,
+      PreferencesSetup preferences,
+      CategorySetup categories,
+      OnboardingProgressRepository progress) {
     this.accounts = accounts;
+    this.preferences = preferences;
+    this.categories = categories;
     this.progress = progress;
   }
 
@@ -30,6 +40,9 @@ public class RegisterAccountService {
                 command.invitationToken(),
                 command.password(),
                 command.displayName()));
+    // The zone is checked here, after identity has reported anything wrong with its own fields.
+    preferences.createDefaults(account.id(), command.timezone());
+    categories.createDefaults(account.id());
     progress.insert(account.id());
     return account;
   }

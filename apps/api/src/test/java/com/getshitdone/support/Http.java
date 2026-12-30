@@ -105,11 +105,20 @@ public final class Http {
   }
 
   public static String registration(String email, String token, String password, String name) {
+    return registration(email, token, password, name, "America/Vancouver");
+  }
+
+  /** A null zone is left out of the request. */
+  public static String registration(
+      String email, String token, String password, String name, String timezone) {
     var body = new LinkedHashMap<String, String>();
     body.put("email", email);
     body.put("invitationToken", token);
     body.put("password", password);
     body.put("displayName", name);
+    if (timezone != null) {
+      body.put("timezone", timezone);
+    }
     return json(body);
   }
 
