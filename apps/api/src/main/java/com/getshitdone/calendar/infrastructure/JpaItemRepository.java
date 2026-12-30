@@ -5,15 +5,20 @@ import com.getshitdone.calendar.domain.CalendarItem;
 import com.getshitdone.shared.OwnerId;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.jpa.HibernateHints;
 import org.springframework.stereotype.Component;
 
 @Component
 class JpaItemRepository implements ItemRepository {
 
   private static final String CATEGORY_KEY = "calendar_items_category_fkey";
+  private static final int MARGIN_DAYS = 2;
+  private static final int FETCH_SIZE = 500;
 
   private final EntityManager entities;
 
@@ -48,6 +53,30 @@ class JpaItemRepository implements ItemRepository {
         .stream()
         .findFirst()
         .map(ItemEntity::toItem);
+  }
+
+  @Override
+  @SuppressWarnings("unchecked")
+  public Stream<CalendarItem> findNear(OwnerId owner, LocalDate from, LocalDate to) {
+    // Two days, because zones can be 26 hours apart. The duration, because a long event may have
+    // started weeks before.
+    Stream<ItemEntity> rows =
+        entities
+            .createNativeQuery(
+                "select * from calendar_items where owner_id = :owner and start_local < :before"
+                    + " and start_local + make_interval(mins => duration_minutes) > :after",
+                ItemEntity.class)
+            .setParameter("owner", owner.value())
+            .setParameter("before", to.plusDays(MARGIN_DAYS))
+            .setParameter("after", from.minusDays(MARGIN_DAYS))
+            // Makes PostgreSQL hand them over in steps. Without it, all arrive at once.
+            .setHint(HibernateHints.HINT_FETCH_SIZE, FETCH_SIZE)
+            .getResultStream();
+    return rows.map(row -> {
+      // Not kept, so that memory does not grow with the rows that are read and dropped.
+      entities.detach(row);
+      return row.toItem();
+    });
   }
 
   @Override

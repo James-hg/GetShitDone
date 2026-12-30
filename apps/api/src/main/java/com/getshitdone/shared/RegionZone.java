@@ -4,18 +4,24 @@ import java.time.ZoneId;
 
 /**
  * A time zone given by region name, such as {@code America/Vancouver}. {@link #of} is the only
- * place a zone name is checked. A refusal is about the field {@code timezone}.
+ * place a zone name is checked.
  */
 public record RegionZone(ZoneId zone) {
 
+  /** A refusal is about the field {@code timezone}. */
   public static RegionZone of(String raw) {
+    return of(raw, "timezone");
+  }
+
+  /** As {@link #of(String)}, for a request that calls the field something else. */
+  public static RegionZone of(String raw, String field) {
     if (raw == null || raw.isBlank()) {
-      throw refused(FieldError.Code.REQUIRED, "Enter a time zone");
+      throw refused(field, FieldError.Code.REQUIRED, "Enter a time zone");
     }
     // Not ZoneId.of alone, which also accepts offsets such as +02:00. These have no clock-change
     // rules.
     if (!ZoneId.getAvailableZoneIds().contains(raw)) {
-      throw refused(FieldError.Code.INVALID_FORMAT, "Choose a time zone from the list");
+      throw refused(field, FieldError.Code.INVALID_FORMAT, "Choose a time zone from the list");
     }
     return new RegionZone(ZoneId.of(raw));
   }
@@ -25,7 +31,7 @@ public record RegionZone(ZoneId zone) {
     return zone.getId();
   }
 
-  private static Failure refused(FieldError.Code code, String message) {
-    return Failure.invalidField("timezone", code, message);
+  private static Failure refused(String field, FieldError.Code code, String message) {
+    return Failure.invalidField(field, code, message);
   }
 }

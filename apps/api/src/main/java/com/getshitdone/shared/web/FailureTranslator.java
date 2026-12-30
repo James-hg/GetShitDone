@@ -39,6 +39,7 @@ public class FailureTranslator {
           "INVITATION_INVALID", "This invitation cannot be used",
           "BAD_CREDENTIALS", "The email or password is wrong",
           "TOO_MANY_ATTEMPTS", "Too many attempts. Try again later",
+          "TOO_MANY_RESULTS", "Too many events in these dates",
           "UNAUTHENTICATED", ApiError.UNAUTHENTICATED.title(),
           "NOT_FOUND", ApiError.NOT_FOUND.title());
 
