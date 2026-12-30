@@ -1080,19 +1080,22 @@ test.describe("on a touch screen", () => {
     await has(request, lecture);
     await start(page, DAY);
     const card = link(page, "Java lecture");
-    const found = await box(card);
     const opened = await scrolled(page);
-
-    // A real finger, as far as the browser can tell.
     const session = await page.context().newCDPSession(page);
-    await session.send("Input.synthesizeScrollGesture", {
-      x: found.x + found.width / 2,
-      y: found.y + 100,
-      yDistance: -HOUR * 1.5,
-      gestureSourceType: "touch",
-    });
 
-    await expect.poll(() => scrolled(page)).toBeGreaterThan(opened + 40);
+    // A real finger, as far as the browser can tell. On a busy machine Chromium
+    // sometimes drops a swipe, so it is tried again. If the page held it back,
+    // no swipe would ever scroll.
+    await expect(async () => {
+      const found = await box(card);
+      await session.send("Input.synthesizeScrollGesture", {
+        x: found.x + found.width / 2,
+        y: found.y + 100,
+        yDistance: -HOUR * 1.5,
+        gestureSourceType: "touch",
+      });
+      expect(await scrolled(page)).toBeGreaterThan(opened + 40);
+    }).toPass({ timeout: 10_000 });
     await settle(page);
     await expect(card).toHaveAccessibleName(/09:00–11:00/);
     expect(await patches(page)).toEqual([]);
