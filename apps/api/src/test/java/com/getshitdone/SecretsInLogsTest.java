@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.getshitdone.identity.infrastructure.InviteCommand;
 import com.getshitdone.support.Browser;
+import com.getshitdone.support.Http;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -12,6 +13,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,11 +24,14 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
- * Acceptance case 14 of ID-01A and 12 of ID-03A, with logging turned up far beyond what a
- * deployment would use.
+ * Acceptance case 14 of ID-01A and 12 of ID-03A, and the privacy of event titles (CAL-01A), with
+ * logging turned up far beyond what a deployment would use.
  */
 @ExtendWith(OutputCaptureExtension.class)
 class SecretsInLogsTest extends IntegrationTest {
+
+  private static final String ITEMS = "/api/v1/items";
+  private static final String TITLE = "Appointment-nobody-else-may-read";
 
   /**
    * Spring MVC logs request bodies at these levels, through their toString. Spring's JDBC logging
@@ -110,8 +115,65 @@ class SecretsInLogsTest extends IntegrationTest {
         .doesNotContain(secrets);
   }
 
+  /** Not the bound SQL values: logging those prints whatever is stored. */
+  @Test
+  void savingAndReadingAnEventLogsNoTitle(CapturedOutput output) {
+    turnUp(LOGGERS.stream().filter(name -> !name.equals("org.hibernate.orm.jdbc.bind")).toList());
+    var browser = registeredAndLoggedIn();
+    var key = Map.of("Idempotency-Key", UUID.randomUUID().toString());
+
+    var saved = browser.post(ITEMS, event(), key);
+    assertThat(saved.status()).isEqualTo(201);
+    assertThat(browser.post(ITEMS, event(), key).status()).isEqualTo(201);
+    assertThat(browser.get(saved.header("Location")).status()).isEqualTo(200);
+
+    assertThat(output.getAll())
+        .as("the capture works, and request and response bodies are being logged")
+        .contains("CreateItemRequest[redacted]", "ItemResponse[id=")
+        .doesNotContain(TITLE);
+  }
+
+  /** PostgreSQL's error for a refused row quotes the whole row. */
+  @Test
+  void aDatabaseErrorLogsNoTitle(CapturedOutput output) {
+    var browser = registeredAndLoggedIn();
+    jdbc.sql("alter table calendar_items add constraint refused_by_test check (title = '')")
+        .update();
+    try {
+      var key = Map.of("Idempotency-Key", UUID.randomUUID().toString());
+
+      assertThat(browser.post(ITEMS, event(), key).status()).isEqualTo(500);
+    } finally {
+      jdbc.sql("alter table calendar_items drop constraint refused_by_test").update();
+    }
+
+    assertThat(output.getAll())
+        .as("the failure was logged in full")
+        .contains("Unexpected failure", "refused_by_test")
+        .doesNotContain(TITLE);
+  }
+
+  private Browser registeredAndLoggedIn() {
+    register(EMAIL, PASSWORD, "Sam");
+    return loggedIn(EMAIL, PASSWORD);
+  }
+
+  private static String event() {
+    return Http.json(
+        Map.of(
+            "type", "EVENT",
+            "title", TITLE,
+            "timezone", "America/Vancouver",
+            "startLocal", "2027-01-04T09:00",
+            "endLocal", "2027-01-04T11:00"));
+  }
+
   private void turnUp() {
-    for (var name : LOGGERS) {
+    turnUp(LOGGERS);
+  }
+
+  private void turnUp(List<String> loggers) {
+    for (var name : loggers) {
       var configuration = logging.getLoggerConfiguration(name);
       before.put(name, configuration == null ? null : configuration.getConfiguredLevel());
       logging.setLogLevel(name, LogLevel.TRACE);

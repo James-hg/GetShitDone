@@ -14,6 +14,8 @@ public class Failure extends RuntimeException {
     INVALID,
     /** There is no such thing, or it belongs to somebody else. The two look the same. */
     NOT_FOUND,
+    /** What was asked for clashes with what was done before. */
+    CONFLICT,
     /** It is not known who is asking. */
     UNAUTHENTICATED,
     /** Asking is allowed again later. */

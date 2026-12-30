@@ -29,6 +29,16 @@ public final class Browser {
     return send("POST", path, headers(), body);
   }
 
+  /** A change with headers of its own, such as a key. */
+  public Http.Reply post(String path, String body, Map<String, String> extra) {
+    if (csrfToken() == null) {
+      get("/api/v1/me");
+    }
+    var headers = headers();
+    headers.putAll(extra);
+    return send("POST", path, headers, body);
+  }
+
   public Http.Reply patch(String path, String body) {
     if (csrfToken() == null) {
       get("/api/v1/me");
