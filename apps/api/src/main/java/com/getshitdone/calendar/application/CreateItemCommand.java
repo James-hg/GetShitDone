@@ -3,6 +3,7 @@ package com.getshitdone.calendar.application;
 import java.nio.ByteBuffer;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -13,6 +14,9 @@ import java.util.UUID;
 public record CreateItemCommand(
     String type,
     String title,
+    Boolean allDay,
+    Sent<LocalDate> startDate,
+    Sent<LocalDate> endDate,
     String timezone,
     Sent<LocalDateTime> startLocal,
     Sent<LocalDateTime> endLocal,
@@ -51,6 +55,14 @@ public record CreateItemCommand(
       add(sha, blocksAvailability == null ? null : blocksAvailability.toString());
       add(sha, description);
       add(sha, location);
+    }
+    // The same for the fields of all-day items, which came later still.
+    if (allDay != null || startDate.text() != null || endDate.text() != null) {
+      // A length that no field has, so that these cannot be taken for the three above.
+      sha.update(ByteBuffer.allocate(Integer.BYTES).putInt(0, -2));
+      add(sha, allDay == null ? null : allDay.toString());
+      add(sha, startDate.text());
+      add(sha, endDate.text());
     }
     return sha.digest();
   }

@@ -116,7 +116,8 @@ class JpaItemRepository implements ItemRepository {
   @SuppressWarnings("unchecked")
   public Stream<CalendarItem> findNear(OwnerId owner, LocalDate from, LocalDate to) {
     // Two days, because zones can be 26 hours apart. The duration, because a long event may have
-    // started weeks before.
+    // started weeks before. An all-day item needs no margin, and a reminder lasts nothing, so both
+    // are well inside it.
     Stream<ItemEntity> rows =
         entities
             .createNativeQuery(

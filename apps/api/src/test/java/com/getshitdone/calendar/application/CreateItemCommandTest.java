@@ -6,6 +6,8 @@ import com.getshitdone.calendar.application.CreateItemCommand.Sent;
 import java.util.HexFormat;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class CreateItemCommandTest {
 
@@ -47,6 +49,78 @@ class CreateItemCommandTest {
         .isEqualTo("5bfc4a75bf18f937a473c8246ae2a934c659c8ff1edc18c1fff57495927f8f3d");
   }
 
+  /** Computed by the code as it was before all-day items, with and without the V009 fields. */
+  @ParameterizedTest
+  @CsvSource({
+    ", , , 00f5c111a69acc47f767cdd3633a87ee469e0bd628d78035aec6c477665ed02a",
+    "false, Bring the slides, Room 1,"
+        + " 0663d528f6567a196cc84667ec6b330242804bc8c5a28ad3d636fd00d65f8a79"
+  })
+  void aRequestWithoutTheAllDayFieldsKeepsTheDigestThatItHad(
+      Boolean blocks, String description, String location, String expected) {
+    var command =
+        new CreateItemCommand(
+            "EVENT",
+            blocks == null ? "Java lecture" : "Java lab",
+            null,
+            Sent.nothing(),
+            Sent.nothing(),
+            "America/Vancouver",
+            new Sent<>(blocks == null ? "2027-01-04T09:00" : "2027-01-05T09:00", null),
+            new Sent<>(blocks == null ? "2027-01-04T11:00" : "2027-01-05T11:00", null),
+            Sent.nothing(),
+            null,
+            blocks,
+            description,
+            location);
+
+    assertThat(HexFormat.of().formatHex(command.fingerprint())).isEqualTo(expected);
+  }
+
+  /** The all-day fields add three parts, as the V009 fields do. Neither can pass for the other. */
+  @Test
+  void theAllDayFieldsChangeTheDigestAndCannotBePassedOffAsOthers() {
+    var digests =
+        Stream.of(
+                days(null, null, null, null, null, null),
+                days(true, null, null, null, null, null),
+                days(false, null, null, null, null, null),
+                days(null, "true", null, null, null, null),
+                days(null, null, "true", null, null, null),
+                days(null, null, null, true, null, null),
+                days(null, null, null, null, "true", null),
+                days(null, null, null, null, null, "true"),
+                days(true, "2027-01-05", "2027-01-06", null, null, null),
+                days(true, "2027-01-05", "2027-01-07", null, null, null),
+                days(true, "2027-01-06", "2027-01-07", null, null, null))
+            .map(command -> HexFormat.of().formatHex(command.fingerprint()));
+
+    assertThat(digests).doesNotHaveDuplicates();
+  }
+
+  private static CreateItemCommand days(
+      Boolean allDay,
+      String startDate,
+      String endDate,
+      Boolean blocks,
+      String description,
+      String location) {
+    return new CreateItemCommand(
+        "EVENT",
+        "Reading week",
+        allDay,
+        new Sent<>(startDate, null),
+        new Sent<>(endDate, null),
+        null,
+        Sent.nothing(),
+        Sent.nothing(),
+        Sent.nothing(),
+        null,
+        blocks,
+        description,
+        location);
+  }
+
   @Test
   void eachNewFieldChangesTheDigestAndTheyCannotBeConfused() {
     var digests =
@@ -67,6 +141,9 @@ class CreateItemCommandTest {
     return new CreateItemCommand(
         "EVENT",
         "Java lecture",
+        null,
+        Sent.nothing(),
+        Sent.nothing(),
         "America/Vancouver",
         new Sent<>("2027-01-04T09:00", null),
         new Sent<>("2027-01-04T11:00", null),
@@ -85,6 +162,9 @@ class CreateItemCommandTest {
     return new CreateItemCommand(
         type,
         title,
+        null,
+        Sent.nothing(),
+        Sent.nothing(),
         timezone,
         Sent.nothing(),
         Sent.nothing(),

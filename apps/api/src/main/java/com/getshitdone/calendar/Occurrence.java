@@ -1,5 +1,6 @@
 package com.getshitdone.calendar;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -12,7 +13,10 @@ import java.util.UUID;
  * @param type the item's type, such as {@code EVENT}
  * @param categoryId null if the item has none, as is {@code location}
  * @param version the item's version, which a change must name
- * @param startAt in the zone of the window that was asked for, as is {@code endAt}
+ * @param allDay whether it is whole days in no zone. It then has its two dates and no times
+ * @param endDate the day after the last one
+ * @param startAt in the zone of the window that was asked for, as is {@code endAt}, which is null
+ *     for a reminder at a time
  * @param timezone the item's own zone, in which {@code startLocal} and {@code endLocal} are read
  */
 public record Occurrence(
@@ -21,6 +25,9 @@ public record Occurrence(
     String type,
     String title,
     UUID categoryId,
+    boolean allDay,
+    LocalDate startDate,
+    LocalDate endDate,
     ZonedDateTime startAt,
     ZonedDateTime endAt,
     ZoneId timezone,

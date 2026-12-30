@@ -3,6 +3,7 @@ package com.getshitdone.calendar.application;
 import com.getshitdone.calendar.domain.CalendarItem;
 import com.getshitdone.calendar.domain.Category;
 import com.getshitdone.calendar.domain.IdempotencyKey;
+import com.getshitdone.calendar.domain.When;
 import com.getshitdone.shared.Failure;
 import com.getshitdone.shared.FieldError;
 import com.getshitdone.shared.OwnerId;
@@ -65,9 +66,13 @@ public class CreateItemService {
             UUID.randomUUID(),
             command.type(),
             command.title(),
-            command.timezone(),
-            command.startLocal().value(),
-            command.endLocal().value(),
+            new When(
+                Boolean.TRUE.equals(command.allDay()),
+                command.startDate().value(),
+                command.endDate().value(),
+                command.timezone(),
+                command.startLocal().value(),
+                command.endLocal().value()),
             category,
             command.countsTowardWorkload(),
             command.blocksAvailability(),

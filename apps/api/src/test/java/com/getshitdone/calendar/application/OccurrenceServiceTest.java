@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.getshitdone.calendar.DateWindow;
 import com.getshitdone.calendar.domain.CalendarItem;
+import com.getshitdone.calendar.domain.When;
 import com.getshitdone.shared.Failure;
 import com.getshitdone.shared.OwnerId;
 import java.time.Instant;
@@ -66,9 +67,7 @@ class OccurrenceServiceTest {
         UUID.randomUUID(),
         "EVENT",
         "a",
-        "UTC",
-        start,
-        start.plusHours(1),
+        new When(false, null, null, "UTC", start, start.plusHours(1)),
         null,
         null,
         null,
