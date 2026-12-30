@@ -6,8 +6,8 @@ import {
   type Page,
   test,
 } from "@playwright/test";
-import { randomUUID } from "node:crypto";
 import { signIn } from "./sign-in";
+import { has, type Seed } from "./seed";
 import { received, resetStub, stored, stubHas } from "./stub-control";
 import type { Item } from "./stub-api.mjs";
 import { tabKey } from "./tab-key";
@@ -19,57 +19,13 @@ const WIDE = { width: 1280, height: 800 };
 const PHONE = { width: 375, height: 812 };
 const ZONE = "America/Vancouver";
 
-// The device is in Phoenix, whose clock reads as Vancouver's does here. Browsers
-// with older zone data have Vancouver an hour behind in winter.
+// The device is in Phoenix, on UTC-7 in every version of the time zone data.
+// WebKit on Linux has older data, where Vancouver is UTC-8 in January.
 test.use({ timezoneId: "America/Phoenix", viewport: WIDE });
 
 test.beforeEach(async ({ request }) => {
   await resetStub(request);
 });
-
-type Seed = {
-  title: string;
-  type?: Item["type"];
-  // The first day and the day after the last, for an all-day item.
-  days?: [string, string];
-  // Clock readings. A reminder has no end.
-  start?: string;
-  end?: string;
-  zone?: string;
-};
-
-function item(seed: Seed): Item {
-  const { title, type = "EVENT", days, zone = ZONE } = seed;
-  const start = days ? null : (seed.start ?? "2027-01-04T09:00");
-  const end =
-    days || type === "REMINDER" ? null : (seed.end ?? "2027-01-04T11:00");
-  return {
-    id: randomUUID(),
-    type,
-    title,
-    allDay: Boolean(days),
-    startDate: days?.[0] ?? null,
-    endDate: days?.[1] ?? null,
-    timezone: days ? null : zone,
-    startLocal: start,
-    endLocal: end,
-    // The stub works out what it answers from the readings.
-    startAt: null,
-    endAt: null,
-    categoryId: null,
-    countsTowardWorkload: false,
-    blocksAvailability: !days && type !== "REMINDER",
-    description: null,
-    location: null,
-    version: 0,
-  };
-}
-
-// Items as if saved earlier.
-async function has(request: APIRequestContext, ...seeds: Seed[]) {
-  const { items } = await stored(request);
-  await stubHas(request, { items: [...items, ...seeds.map(item)] });
-}
 
 // Changes the only item from somewhere else, as another device would.
 async function changedElsewhere(

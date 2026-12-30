@@ -46,7 +46,7 @@ type InvalidFields = {
 };
 
 export type SaveOutcome =
-  | { kind: "saved"; title: string }
+  | { kind: "saved"; item: Item }
   | InvalidFields
   | { kind: "alreadySaved" }
   // The API may or may not have saved the event.
@@ -105,7 +105,7 @@ export async function createEvent(
       params: { header: { "Idempotency-Key": key } },
       body,
     });
-    if (response.ok && data) return { kind: "saved", title: data.title };
+    if (response.ok && data) return { kind: "saved", item: data as Item };
 
     const problem = asProblem(error);
     if (problem.code === "ALREADY_SAVED") return { kind: "alreadySaved" };
@@ -121,10 +121,6 @@ export async function createEvent(
 }
 
 export const ITEM_KEY = ["item"];
-
-// The date it starts on, by its own clock.
-export const dayOf = (item: Item) =>
-  item.allDay ? item.startDate : item.startLocal.slice(0, 10);
 
 // Null when there is no such item, or it is another account's.
 export async function getItem(id: string): Promise<Item | null> {

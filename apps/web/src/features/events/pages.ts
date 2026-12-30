@@ -1,18 +1,26 @@
-// The pages an event can be added or opened from. The address of the form
-// carries one of these words, never an address to return to.
+// The pages an item can be added or opened from. The address of the form
+// carries one of these words, and for Calendar what it was showing, never an
+// address to return to.
+import { type Place, placeQuery } from "@/features/dates/places";
+
 export type Origin = "today" | "calendar";
 
 export const originOf = (word: string | null): Origin =>
   word === "calendar" ? "calendar" : "today";
 
-export const addEventHref = (from: Origin) => `/events/new?from=${from}`;
+const address = (path: string, from: Origin, shown?: Place | null) =>
+  `${path}?from=${from}${shown ? `&${placeQuery(shown)}` : ""}`;
 
-// An event's own page, which returns to where it was opened from.
-export const eventHref = (id: string, from: Origin, week?: string) =>
-  `/events/${id}?from=${from}${week ? `&week=${week}` : ""}`;
+// From a week, the new item's own week is opened afterwards, so it is not
+// carried.
+export const addEventHref = (from: Origin, shown?: Place) =>
+  address("/events/new", from, shown?.view === "week" ? null : shown);
 
-// Calendar opens on the week of the event.
-export function returnHref(from: Origin, week: string | null): string {
+// An item's own page, which returns to where it was opened from.
+export const eventHref = (id: string, from: Origin, shown?: Place) =>
+  address(`/events/${id}`, from, shown);
+
+export function returnHref(from: Origin, shown: Place | null): string {
   if (from === "today") return "/";
-  return week ? `/calendar?week=${week}` : "/calendar";
+  return shown ? `/calendar?${placeQuery(shown)}` : "/calendar";
 }

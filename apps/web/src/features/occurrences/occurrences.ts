@@ -1,7 +1,7 @@
 // What appears between two dates. Today and Calendar both read through here, so
 // they cannot disagree.
 import { api } from "@/api/client";
-import { RequestFailed, requestIdOf } from "@/api/problem";
+import { asProblem, RequestFailed, requestIdOf } from "@/api/problem";
 import type { components } from "@/api/schema";
 
 // Which fields an occurrence has depends on whether it is all-day, as the
@@ -29,5 +29,5 @@ export async function listOccurrences(from: string, to: string, zone: string) {
     params: { query: { from, to, zone } },
   });
   if (response.ok && data) return data as Occurrence[];
-  throw new RequestFailed(requestIdOf(error, response));
+  throw new RequestFailed(requestIdOf(error, response), asProblem(error).code);
 }

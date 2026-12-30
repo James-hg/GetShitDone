@@ -755,7 +755,12 @@ for (const name of ["Today", "Calendar"] as const) {
       await start(page);
       await follow(page, name);
 
-      await expect(alert(page)).toContainText("Something went wrong.");
+      // Calendar says which failure it was, and what would help.
+      await expect(alert(page)).toContainText(
+        name === "Calendar" && failure === "tooMany"
+          ? "There are too many items to show a whole week. Try Day."
+          : "Something went wrong.",
+      );
       await expect(page.getByText(/No events (today|this week)/)).toHaveCount(
         0,
       );

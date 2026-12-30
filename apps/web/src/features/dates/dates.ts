@@ -146,6 +146,34 @@ export function shortDayName(date: string): string {
 
 export const yearOf = (date: string) => partsOf(date).year;
 
+// Such as "January 2027".
+export function monthName(date: string): string {
+  const { month, year } = partsOf(date);
+  return `${month} ${year}`;
+}
+
+// The first day of the month that a date is in, moved by so many months.
+export function monthStart(date: string, months = 0): string {
+  const total =
+    Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1 + months;
+  const year = String(Math.floor(total / 12)).padStart(4, "0");
+  return `${year}-${two((total % 12) + 1)}-01`;
+}
+
+// Every day of the whole weeks, from Monday, that a month touches: 28, 35 or 42.
+export function monthDays(first: string): string[] {
+  const end = monthStart(first, 1);
+  const days = [];
+  for (
+    let day = mondayOf(first)!;
+    day < end || days.length % 7 !== 0;
+    day = addDays(day, 1)
+  ) {
+    days.push(day);
+  }
+  return days;
+}
+
 // Such as "4 to 10 January 2027", naming the month and year of the first day
 // only where they differ from those of the last.
 export function weekName(monday: string): string {
