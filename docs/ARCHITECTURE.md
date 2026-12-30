@@ -250,7 +250,7 @@ ArchUnit runs with the ordinary unit tests, so a forbidden import fails CI.
 | 4 | Other modules may use only a module's root package |
 | 5 | Modules contain no cycles, and only the arrows in section 1 exist |
 | 6 | `domain` never calls `now()` or `randomUUID()`, and never creates a `SecureRandom`. All are passed in |
-| 7 | Repository lookups in `calendar` and `preferences` take `OwnerId` first |
+| 7 | Every repository method in `calendar` and `preferences` takes `OwnerId` first |
 | 8 | From Spring, `application` uses only `@Service` and `@Transactional`, with that annotation's own `Propagation` and `Isolation`. It uses no HTTP types |
 | 9 | A module's root package does not depend on its own sub-packages, Spring or JPA |
 | 10 | `infrastructure` never depends on `web` |
@@ -266,7 +266,7 @@ Two lessons from building them:
 
 ArchUnit fails a rule that matches no classes, so the production checks allow an empty match until each layer exists. The bad classes still prove the rules work.
 
-Rules 1 to 6 are enforced since ENV-01A, and rules 8 to 10 since ID-01A. Rule 7 arrives with the first such repository.
+Rules 1 to 6 are enforced since ENV-01A, rules 8 to 10 since ID-01A, and rule 7 since PREF-01A.
 
 ## 8. Problems found in the handoff
 

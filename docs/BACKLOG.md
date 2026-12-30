@@ -8,12 +8,16 @@ Ticket ids ending in `A` belong to the API developer and `W` to the Web develope
 
 | Ticket | Developer | Status |
 |---|---|---|
-| [PREF-01A](tickets/PREF-01A.md) Account zone and categories | API | In progress |
-| [PREF-01W](tickets/PREF-01W.md) Settings page | Web | In progress |
+| [PREF-01A](tickets/PREF-01A.md) Account zone and categories | API | Verified |
+| [PREF-01W](tickets/PREF-01W.md) Settings page | Web | Verified |
 
 Wave 0 is complete ([ENV-01A](tickets/ENV-01A.md), [ENV-01W](tickets/ENV-01W.md)). On 27 December 2026 both apps ran together from a fresh clone.
 
 Wave 1 is complete ([ID-01A](tickets/ID-01A.md), [ID-01W](tickets/ID-01W.md), [ID-03A](tickets/ID-03A.md), [ID-03W](tickets/ID-03W.md)). On 29 December 2026, with the real web app, API and PostgreSQL in Chromium and WebKit, a person registered from an invitation, stayed logged in through an API restart, and logged out. The invitation could not be used again.
+
+Wave 2 is built. On 29 December 2026, with the real web app, API and PostgreSQL in Chromium and WebKit, two accounts could not see, change or delete each other's categories, and settings survived an API restart. The other half of its check, login on the real domains, waits for OPS-01.
+
+**Known limits:** if the server refused a device's time zone, that person could not register, because the form shows the zone but cannot change it. After a failed session check, "Try again" loses keyboard focus.
 
 **Next for the leads:** ARCH-02, ARCH-04 and ARCH-14, which unlock wave 3. OPS-01 waits for James to create the hosting accounts.
 
