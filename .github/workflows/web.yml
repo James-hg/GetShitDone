@@ -38,3 +38,11 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
+      # Test data only: the browser tests use a stub API and made-up people.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-browser-tests
+          path: apps/web/test-results
+          if-no-files-found: ignore
+          retention-days: 7
