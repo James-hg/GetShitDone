@@ -708,7 +708,8 @@ test("13: a saved title is not said again on a page brought back", async ({
   await expect(status(page)).toHaveText("");
   // Longer than the message takes to appear.
   await page.waitForTimeout(500);
-  await expect(page.getByText("Java")).toHaveCount(0);
+  // Today itself may list the event, so only the message is looked for.
+  await expect(page.getByText(SAVED)).toHaveCount(0);
 });
 
 test("13: a form brought back no longer holds the title", async ({ page }) => {

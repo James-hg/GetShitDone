@@ -1,12 +1,18 @@
 // @vitest-environment node
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
+  addDays,
   addMinutes,
+  dayName,
   isDate,
   minutesBetween,
   mondayOf,
+  readWeek,
+  shortDayName,
   startingTimes,
-} from "./dateTime";
+  weekName,
+  weekOf,
+} from "./dates";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -105,4 +111,61 @@ test.each([
 
 test("names no week for what is not a date", () => {
   expect(mondayOf("")).toBeNull();
+});
+
+test("adds days across months, years and a leap day", () => {
+  expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+  expect(addDays("2027-01-01", -1)).toBe("2026-12-31");
+  expect(addDays("2028-02-28", 1)).toBe("2028-02-29");
+});
+
+test.each([
+  [
+    "a year boundary",
+    "2026-12-28",
+    ["12-28", "12-29", "12-30", "12-31", "01-01", "01-02", "01-03"],
+  ],
+  [
+    "Toronto's spring change",
+    "2027-03-08",
+    ["03-08", "03-09", "03-10", "03-11", "03-12", "03-13", "03-14"],
+  ],
+  [
+    "Toronto's autumn change",
+    "2027-11-01",
+    ["11-01", "11-02", "11-03", "11-04", "11-05", "11-06", "11-07"],
+  ],
+])("has seven dates across %s", (_, monday, expected) => {
+  vi.stubEnv("TZ", "America/Toronto");
+
+  expect(weekOf(monday).map((date) => date.slice(5))).toEqual(expected);
+});
+
+test.each([
+  ["2027-01-04", "2027-01-04"],
+  ["2027-01-07", "2027-01-04"],
+  ["2027-01-10", "2027-01-04"],
+  [null, null],
+  ["", null],
+  ["next", null],
+  ["2027-02-30", null],
+  ["2027-1-4", null],
+  // Real dates, with no week before or after them.
+  ["0000-01-05", null],
+  ["9999-12-27", null],
+])("reads the week %j as %j", (asked, monday) => {
+  expect(readWeek(asked)).toBe(monday);
+});
+
+test("names days", () => {
+  expect(dayName("2027-01-04")).toBe("Monday 4 January");
+  expect(shortDayName("2027-01-10")).toBe("Sun 10 Jan");
+});
+
+test.each([
+  ["2027-01-04", "4 to 10 January 2027"],
+  ["2027-03-29", "29 March to 4 April 2027"],
+  ["2026-12-28", "28 December 2026 to 3 January 2027"],
+])("names the week of %s", (monday, name) => {
+  expect(weekName(monday)).toBe(name);
 });

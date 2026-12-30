@@ -13,6 +13,21 @@ Today and Calendar opens `/events/new`.
 - Dates and times are sent as chosen. The browser never converts between zones.
 - The title is private: it stays in memory, never in the address or in storage.
 
+## Today and the week
+
+- Both read `GET /occurrences` for the dates they show, in the device's zone.
+  The date and the zone are read again at midnight and when the page is shown.
+- A time on screen is the clock reading the server wrote. It is never passed to
+  `Date` or `Intl` with a zone. Days and weeks are worked out from dates alone.
+- An event whose own zone read differently shows both times.
+- Calendar shows one week from Monday, named by `?week=`. A window 64rem or
+  wider has a grid of days against hours; a narrower one has a list by day. Both
+  are the same seven lists, for screen readers too.
+- The grid opens at 08:00, or earlier for an event that starts earlier on a day
+  shown. The end of one that began the day before does not count.
+- Unlike Settings, what these two pages show is read again when the window gets
+  focus. The last answer stays on screen meanwhile.
+
 ## Sessions
 
 - The signed-in pages show nothing until `GET /me` confirms the session, and ask
@@ -26,8 +41,8 @@ Today and Calendar opens `/events/new`.
 
 - TanStack Query holds what the server sent, in memory, inside the signed-in
   frame only. It is emptied when private content leaves the screen.
-- Nothing is retried or refetched behind the person's back. A failed read offers
-  "Try again".
+- Nothing is retried. Only Today and Calendar refetch on focus, so that nothing
+  changes under a form. A failed read offers "Try again".
 - After a change the list is read again, so the screen shows only what the server
   confirmed. Query keys and calls live in the feature that uses them.
 
@@ -69,7 +84,7 @@ npm run test:e2e       # builds, then tests Chromium and WebKit
 Before the first end-to-end run: `npx playwright install chromium webkit`.
 
 The browser tests run against `e2e/stub-api.mts`, not the real API. They need
-ports 4310 (or `WEB_PORT`) and 4390 free. They leave a build that forwards to
+ports 4310 (or `WEB_PORT`) and 4390 (or `STUB_PORT`) free. They leave a build that forwards to
 the stub, so run `npm run build` again before `npm start`.
 
 ## Layout
@@ -79,7 +94,8 @@ the stub, so run `npm run build` again before `npm start`.
 - `src/features/session` holds that frame and the login and logout calls.
   `src/features/forms` holds what the forms share.
 - `src/features/events` holds the form for a new event, its link and its
-  "saved" message. `src/features/occurrences` holds the key of the queries for
-  what appears on a date.
+  "saved" message. `src/features/occurrences` holds what Today and Calendar read
+  through, and how one event is shown. `src/features/dates` holds date and time
+  arithmetic and the device's today.
 - `src/features/<name>` holds page content. `today` and `calendar` cannot import each other.
 - `fetch` is allowed only in `src/api`.
