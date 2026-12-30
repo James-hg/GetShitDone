@@ -16,6 +16,7 @@
     "api:check": "openapi-typescript ../../contracts/openapi.yaml --output src/api/schema.d.ts --check"
   },
   "dependencies": {
+    "@tanstack/react-query": "5.109.0",
     "next": "16.5.3",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",

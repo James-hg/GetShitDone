@@ -1,8 +1,9 @@
 # Web
 
-The Next.js app. Today at `/` and Calendar at `/calendar` share the navigation
-and need a login. `/login` and `/register` do not, and have none. `/register`
-creates an account from an invitation link, then logs in.
+The Next.js app. Today at `/`, Calendar at `/calendar` and Settings at
+`/settings` share the navigation and need a login. `/login` and `/register` do
+not, and have none. `/register` creates an account from an invitation link, then
+logs in. Settings changes the time zone and manages categories.
 
 ## Sessions
 
@@ -12,6 +13,15 @@ creates an account from an invitation link, then logs in.
   redirect because of it.
 - Logging out, or losing the session, loads `/login` afresh, so nothing stays in
   memory.
+
+## Server data
+
+- TanStack Query holds what the server sent, in memory, inside the signed-in
+  frame only. It is emptied when private content leaves the screen.
+- Nothing is retried or refetched behind the person's back. A failed read offers
+  "Try again".
+- After a change the list is read again, so the screen shows only what the server
+  confirmed. Query keys and calls live in the feature that uses them.
 
 ## Run
 
@@ -59,6 +69,6 @@ the stub, so run `npm run build` again before `npm start`.
 - `src/app` holds routes only. Pages under `(with-nav)` need a login and show
   the navigation.
 - `src/features/session` holds that frame and the login and logout calls.
-  `src/features/forms` holds what the login and register forms share.
+  `src/features/forms` holds what the forms share.
 - `src/features/<name>` holds page content. `today` and `calendar` cannot import each other.
 - `fetch` is allowed only in `src/api`.

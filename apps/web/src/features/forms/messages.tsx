@@ -7,11 +7,17 @@ export function GeneralFailure({ requestId }: { requestId?: string }) {
   );
 }
 
-export function StartingUp({ slow }: { slow: boolean }) {
+export function StartingUp({
+  slow,
+  meanwhile,
+}: {
+  slow: boolean;
+  meanwhile?: string;
+}) {
   // Always present, so that screen readers announce what appears in it.
   return (
     <p role="status">
-      {slow && "The server is starting up. This can take a minute."}
+      {slow ? "The server is starting up. This can take a minute." : meanwhile}
     </p>
   );
 }

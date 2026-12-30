@@ -124,6 +124,9 @@ test("3: sends the body in the contract and reports success", async ({
   expect(JSON.parse(sent?.body ?? "")).toEqual({
     ...DETAILS,
     invitationToken: TOKEN,
+    timezone: await page.evaluate(
+      () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    ),
   });
 });
 
@@ -315,4 +318,25 @@ test("uses a new link pasted into the same tab", async ({ page, request }) => {
   });
   await page.goBack();
   await expect(page).toHaveURL("/register");
+});
+
+test.describe("PREF-01W 1: the device's time zone", () => {
+  test.use({ timezoneId: "America/Vancouver" });
+
+  test("is shown, and sent when registering", async ({ page, request }) => {
+    await openLink(page);
+    await expect(
+      page.getByText(
+        "Time zone: America/Vancouver. You can change it later in Settings.",
+      ),
+    ).toBeVisible();
+    await fill(page);
+    await submit(page).click();
+    await expectLoggedIn(page);
+
+    const [sent] = await registrations(request);
+    expect(JSON.parse(sent?.body ?? "")).toMatchObject({
+      timezone: "America/Vancouver",
+    });
+  });
 });

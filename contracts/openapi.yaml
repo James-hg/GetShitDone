@@ -307,7 +307,7 @@ components:
   schemas:
     RegisterRequest:
       type: object
-      required: [email, invitationToken, password, displayName]
+      required: [email, invitationToken, password, displayName, timezone]
       properties:
         email:
           type: string
@@ -323,8 +323,8 @@ components:
           description: Trimmed by the server. 1 to 100 characters
         timezone:
           type: string
-          description: Required, although listed as optional until PREF-01W sends it. A region name
-            such as `America/Vancouver`. An offset such as `+02:00` is refused
+          description: A region name such as `America/Vancouver`. An offset such as `+02:00` is
+            refused
 
     LoginRequest:
       type: object

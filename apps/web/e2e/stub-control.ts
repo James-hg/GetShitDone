@@ -1,7 +1,7 @@
 // How tests steer the stub API and read what it received.
 import type { APIRequestContext } from "@playwright/test";
 import { STUB_URL } from "./stub-address";
-import type { Behaviour, RecordedRequest } from "./stub-api.mjs";
+import type { Behaviour, Data, RecordedRequest } from "./stub-api.mjs";
 
 async function control(
   request: APIRequestContext,
@@ -30,4 +30,13 @@ export async function stubWill(
 export async function received(request: APIRequestContext) {
   const response = await request.get(`${STUB_URL}/__stub/requests`);
   return (await response.json()) as RecordedRequest[];
+}
+
+export async function stubHas(request: APIRequestContext, data: Partial<Data>) {
+  await request.post(`${STUB_URL}/__stub/data`, { data });
+}
+
+export async function stored(request: APIRequestContext) {
+  const response = await request.get(`${STUB_URL}/__stub/data`);
+  return (await response.json()) as Data;
 }

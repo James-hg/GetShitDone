@@ -18,7 +18,7 @@ import {
 } from "./register";
 
 // In the order they appear, which decides where focus goes after an error.
-const FIELDS: Field<FieldName>[] = [
+const FIELDS: Field<Exclude<FieldName, "timezone">>[] = [
   {
     name: "email",
     label: "Email",
@@ -51,6 +51,10 @@ export function RegisterForm({ invitationToken }: { invitationToken: string }) {
   const { sending, slow, busy, send } = useSubmitOnce();
   const formRef = useRef<HTMLFormElement>(null);
   const router = useRouter();
+  // The form is only ever rendered in the browser, so this is the device's zone.
+  const [timezone] = useState(
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+  );
 
   useFocusFirstError(formRef, FIELDS, errors);
 
@@ -65,7 +69,7 @@ export function RegisterForm({ invitationToken }: { invitationToken: string }) {
     if (Object.keys(empty).length > 0) return;
 
     send(async () => {
-      const outcome = await register({ ...values, invitationToken });
+      const outcome = await register({ ...values, invitationToken, timezone });
       if (outcome.kind === "created") {
         const { email, password } = values;
         const login = await logIn({ email, password });
@@ -95,6 +99,13 @@ export function RegisterForm({ invitationToken }: { invitationToken: string }) {
           messages={errors[field.name]}
         />
       ))}
+
+      <p>
+        Time zone: {timezone}. You can change it later in Settings.
+        {errors.timezone && (
+          <span role="alert"> {errors.timezone.join(". ")}</span>
+        )}
+      </p>
 
       {failure?.kind === "invitationInvalid" && (
         <p role="alert">

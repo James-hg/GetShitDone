@@ -3,7 +3,7 @@ import { asProblem, requestIdOf } from "@/api/problem";
 import type { components } from "@/api/schema";
 
 export type RegisterRequest = components["schemas"]["RegisterRequest"];
-export type FieldName = "email" | "displayName" | "password";
+export type FieldName = "email" | "displayName" | "password" | "timezone";
 export type FieldErrors = Partial<Record<FieldName, string[]>>;
 
 export type Outcome =
@@ -13,7 +13,7 @@ export type Outcome =
   | { kind: "failed"; requestId?: string };
 
 function isFieldName(field: string): field is FieldName {
-  return field === "email" || field === "displayName" || field === "password";
+  return ["email", "displayName", "password", "timezone"].includes(field);
 }
 
 export async function register(body: RegisterRequest): Promise<Outcome> {

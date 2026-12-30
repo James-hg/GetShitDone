@@ -1,4 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
+import { StartingUp } from "@/features/forms/messages";
+import { STARTING_UP_AFTER_MS } from "@/features/forms/useSubmitOnce";
 import { type Account, getAccount } from "./session";
 
 type Check =
@@ -17,11 +19,14 @@ export function SessionGate({
 }) {
   const [check, setCheck] = useState<Check>({ kind: "pending" });
   const [attempt, setAttempt] = useState(0);
+  const [slow, setSlow] = useState(false);
 
   useEffect(() => {
     let current = true;
+    const timer = setTimeout(() => setSlow(true), STARTING_UP_AFTER_MS);
     getAccount().then((outcome) => {
       if (!current) return;
+      clearTimeout(timer);
       if (outcome.kind === "signedIn") {
         onAccount(outcome.account);
         setCheck({ kind: "passed" });
@@ -32,12 +37,15 @@ export function SessionGate({
     });
     return () => {
       current = false;
+      clearTimeout(timer);
     };
   }, [attempt, onAccount]);
 
   if (check.kind === "passed") return children;
 
-  if (check.kind === "pending") return <p role="status">Loading…</p>;
+  if (check.kind === "pending") {
+    return <StartingUp slow={slow} meanwhile="Loading…" />;
+  }
 
   return (
     <>
@@ -48,6 +56,7 @@ export function SessionGate({
       <button
         type="button"
         onClick={() => {
+          setSlow(false);
           setCheck({ kind: "pending" });
           setAttempt((count) => count + 1);
         }}

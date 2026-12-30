@@ -1,6 +1,7 @@
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SignedInShell } from "./SignedInShell";
 
@@ -260,4 +261,96 @@ describe("a page the browser brings back", () => {
     expect(content()).not.toBeNull();
     expect(calls).toHaveLength(before);
   });
+});
+
+describe("what was read from the server", () => {
+  let cache: QueryClient;
+
+  // Stands for a page that has read something private.
+  function Reader() {
+    const client = useQueryClient();
+    useEffect(() => {
+      cache = client;
+    }, [client]);
+    return <h1>Private page</h1>;
+  }
+
+  const reader = () => (
+    <SignedInShell>
+      <Reader />
+    </SignedInShell>
+  );
+  const held = () => cache.getQueryData(["categories"]);
+
+  async function openWithData() {
+    const view = render(reader());
+    await vi.waitFor(() => expect(content()).not.toBeNull());
+    cache.setQueryData(["categories"], ["School"]);
+    return view;
+  }
+
+  async function raise(type: string) {
+    await act(async () => {
+      window.dispatchEvent(new PageTransitionEvent(type, { persisted: true }));
+    });
+  }
+
+  test.each(["pagehide", "pageshow"])("is emptied on %s", async (type) => {
+    await openWithData();
+
+    await raise(type);
+
+    expect(held()).toBeUndefined();
+  });
+
+  test("is emptied on logout", async () => {
+    await openWithData();
+
+    await userEvent.click(logOutButton());
+
+    await vi.waitFor(() => expect(replacePage).toHaveBeenCalled());
+    expect(held()).toBeUndefined();
+  });
+
+  test("is emptied when the session turns out to have ended", async () => {
+    const view = await openWithData();
+    me = noSession;
+
+    pathname = "/calendar";
+    view.rerender(reader());
+
+    await vi.waitFor(() => expect(replacePage).toHaveBeenCalled());
+    expect(held()).toBeUndefined();
+  });
+
+  test.each([
+    ["kept for the same account", "1", ["School"]],
+    ["emptied when another account is found", "2", undefined],
+  ])("is %s", async (_name, id, expected) => {
+    const answerAs = (accountId: string) => () =>
+      new Response(JSON.stringify({ id: accountId, displayName: "Sam" }));
+    me = answerAs("1");
+    const view = await openWithData();
+    me = answerAs(id);
+
+    pathname = "/calendar";
+    view.rerender(reader());
+
+    await vi.waitFor(() => expect(content()).not.toBeNull());
+    expect(held()).toEqual(expected);
+  });
+});
+
+test("says the server is starting up after five seconds", async () => {
+  vi.useFakeTimers();
+  const held = slowAnswer();
+  await open();
+  await act(() => vi.advanceTimersByTimeAsync(4999));
+  expect(loading()).toBe("Loading…");
+
+  await act(() => vi.advanceTimersByTimeAsync(1));
+
+  expect(loading()).toBe("The server is starting up. This can take a minute.");
+  await act(async () => held.resolve(account));
+  vi.useRealTimers();
 });

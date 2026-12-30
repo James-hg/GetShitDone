@@ -270,3 +270,34 @@ describe("success", () => {
     expect(replace).toHaveBeenCalledOnce();
   });
 });
+
+describe("the time zone", () => {
+  test("is shown and sent", async () => {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    await open();
+
+    expect(
+      screen.getByText(
+        `Time zone: ${zone}. You can change it later in Settings.`,
+      ),
+    ).toBeDefined();
+    fill();
+    await send();
+
+    expect(bodies).toMatchObject([{ timezone: zone }]);
+  });
+
+  test("shows the server's message about it", async () => {
+    await open();
+    answer = () =>
+      problem("INVALID_FIELDS", [
+        { field: "timezone", message: "This time zone is not known" },
+      ]);
+    fill();
+    await send();
+
+    expect((await screen.findByRole("alert")).textContent?.trim()).toBe(
+      "This time zone is not known",
+    );
+  });
+});
