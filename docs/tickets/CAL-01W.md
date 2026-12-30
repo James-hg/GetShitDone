@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Release | v0.1, wave 3 |
-| Status | In progress |
+| Status | Verified |
 | Lead | Opus 5.6 |
 | Implementer | Web developer, Sonnet 5.6 |
 | Depends on | PREF-01W, and the merged contract. Uses the stub API |

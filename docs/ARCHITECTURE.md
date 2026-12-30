@@ -217,7 +217,7 @@ CalendarItem insert(CalendarItem item)
 public interface OccurrenceQuery { List<Occurrence> find(OwnerId owner, DateWindow window, int maxResults); }
 ```
 
-The one read path for Today, Calendar and the feed, and `calendar`'s first public type. Its details belong to CAL-02 and ARCH-02.
+The one read path for Today, Calendar and the feed, and `calendar`'s first public type. `DateWindow` and `Occurrence` are in the root package beside it, because the root may not use `domain`. Each caller sets its own limits. For screens they are 62 days and 5,000 results.
 
 ## 6. Work that crosses modules
 

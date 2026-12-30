@@ -6,12 +6,7 @@ Ticket ids ending in `A` belong to the API developer and `W` to the Web develope
 
 ## Now
 
-| Ticket | Developer | Status |
-|---|---|---|
-| [CAL-01A](tickets/CAL-01A.md) Create and read an event | API | In progress |
-| [CAL-01W](tickets/CAL-01W.md) Add event page | Web | In progress |
-| [CAL-02A](tickets/CAL-02A.md) Occurrences in a date range | API | Waits for CAL-01A |
-| [CAL-02W](tickets/CAL-02W.md) Today and Week | Web | Waits for CAL-01W |
+Nothing is being built. Wave 4 waits for its design.
 
 Wave 0 is complete ([ENV-01A](tickets/ENV-01A.md), [ENV-01W](tickets/ENV-01W.md)). On 27 December 2026 both apps ran together from a fresh clone.
 
@@ -19,7 +14,9 @@ Wave 1 is complete ([ID-01A](tickets/ID-01A.md), [ID-01W](tickets/ID-01W.md), [I
 
 Wave 2 is built ([PREF-01A](tickets/PREF-01A.md), [PREF-01W](tickets/PREF-01W.md)). On 29 December 2026, with the real web app, API and PostgreSQL in Chromium and WebKit, two accounts could not see, change or delete each other's categories, and settings survived an API restart. The other half of its check, login on the real domains, waits for OPS-01.
 
-**Known limits:** if the server refused a device's time zone, that person could not register, because the form shows the zone but cannot change it. After a failed session check, "Try again" loses keyboard focus.
+Wave 3 is complete ([CAL-01A](tickets/CAL-01A.md), [CAL-01W](tickets/CAL-01W.md), [CAL-02A](tickets/CAL-02A.md), [CAL-02W](tickets/CAL-02W.md)). On 29 December 2026, with the real web app, API and PostgreSQL in Chromium and WebKit, "Java lecture" was saved again after its first answer was lost, and appeared once in Today and once in Week. A device in Toronto showed it at 11:00 with 09:00 beside it. Another account saw nothing.
+
+**Known limits:** a saved event cannot be changed until wave 4. The Add event page needs HTTPS or `localhost`. After adding an event in another time zone near midnight on Sunday, Calendar can open on the week beside it. One browser test, where Today did not appear after logging in, failed once in CI without an explanation. If the server refused a device's time zone, that person could not register, because the form shows the zone but cannot change it. After a failed session check, "Try again" loses keyboard focus.
 
 **Next for the leads:** the undo and conflict design, which unlocks wave 4. OPS-01 waits for James to create the hosting accounts.
 

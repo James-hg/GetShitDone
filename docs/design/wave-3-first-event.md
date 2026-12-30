@@ -149,8 +149,10 @@ The week starts on Monday, and Calendar opens on the current week.
 | `RetryRecords.complete(OwnerId, IdempotencyKey, UUID itemId)` | Same transaction as the insert |
 | `ItemRepository.find(OwnerId, UUID)` | Empty means "not found for this owner" |
 | `ItemRepository.findNear(OwnerId, LocalDate from, LocalDate to)` | Widened by two days on each side, and by each event's duration. May return too many, never too few |
-| `DateWindow.of(LocalDate from, LocalDate to, ZoneId zone)` | Domain. 1 to 62 days. Gives the exact start and end instants |
-| `Occurrence.of(CalendarItem, DateWindow)` | Domain. Empty if the item is outside the window. An item ending exactly when the window starts is outside |
+| `DateWindow.of(LocalDate from, LocalDate to, ZoneId zone)` | In `calendar`'s root package, because `OccurrenceQuery` uses it. At least one day. Gives the exact start and end instants |
+| `Occurrence` | A record in the root package. The service builds it, since the root may not use `domain` |
+| `TimedRange.overlaps(Instant from, Instant to)` | Domain. A range that only touches the window is outside |
+| `ScreenRange.requireDays(LocalDate from, LocalDate to)` | Domain. 1 to 62 days, for screens only. The feed will need more |
 
 **Time zone names.** `calendar` now needs the same check that `preferences` has, and the two may not import each other. The check moves to `shared`, which is allowed once two modules need it.
 

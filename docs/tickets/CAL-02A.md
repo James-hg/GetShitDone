@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Release | v0.1, wave 3 |
-| Status | Waits for CAL-01A |
+| Status | Verified |
 | Lead | Opus 5.6 |
 | Implementer | API developer, Sonnet 5.6 |
 | Depends on | CAL-01A |
