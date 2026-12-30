@@ -12,6 +12,8 @@ public class Failure extends RuntimeException {
   public enum Kind {
     /** What was asked for cannot be accepted as it is. */
     INVALID,
+    /** There is no such thing, or it belongs to somebody else. The two look the same. */
+    NOT_FOUND,
     /** It is not known who is asking. */
     UNAUTHENTICATED,
     /** Asking is allowed again later. */

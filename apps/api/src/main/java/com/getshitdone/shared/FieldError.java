@@ -7,6 +7,7 @@ public record FieldError(String field, Code code, String message) {
     REQUIRED,
     TOO_SHORT,
     TOO_LONG,
-    INVALID_FORMAT
+    INVALID_FORMAT,
+    ALREADY_USED
   }
 }

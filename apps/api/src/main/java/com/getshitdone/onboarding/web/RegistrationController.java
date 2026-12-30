@@ -30,7 +30,8 @@ class RegistrationController {
                 request.email(),
                 request.invitationToken(),
                 request.password(),
-                request.displayName()));
+                request.displayName(),
+                request.timezone()));
     return ResponseEntity.created(URI.create("/api/v1/me"))
         .body(new AccountResponse(account.id().value(), account.email(), account.displayName()));
   }

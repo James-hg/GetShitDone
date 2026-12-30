@@ -9,6 +9,8 @@ import com.tngtech.archunit.core.domain.AccessTarget.CodeUnitAccessTarget;
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
@@ -20,8 +22,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * The rules of docs/ARCHITECTURE.md, section 7, except rule 7, which arrives with the first
- * owner-scoped repository. ArchitectureTest shows that each one can fail.
+ * The rules of docs/ARCHITECTURE.md, section 7. ArchitectureTest shows that each one can fail.
  *
  * <p>Our packages are written as {@code ..getshitdone..}. A bare {@code ..domain..} would also
  * match library packages such as {@code org.springframework.data.domain}.
@@ -126,6 +127,38 @@ final class ArchitectureRules {
   static final ArchRule MODULES_HAVE_NO_CYCLES =
       slices().matching("..getshitdone.(*)..").should().beFreeOfCycles();
 
+  /**
+   * Rule 7. Every method a repository offers, inherited ones included, starts with the owner, so
+   * that Spring Data's {@code findById} cannot slip in. Private helpers are not offered.
+   */
+  static final ArchRule REPOSITORIES_ASK_FOR_THE_OWNER_FIRST =
+      classes()
+          .that()
+          .resideInAnyPackage("..getshitdone.calendar..", "..getshitdone.preferences..")
+          .and()
+          .haveSimpleNameEndingWith("Repository")
+          .should(
+              new ArchCondition<JavaClass>("take OwnerId as the first parameter of every method") {
+                @Override
+                public void check(JavaClass repository, ConditionEvents events) {
+                  for (JavaMethod method : repository.getAllMethods()) {
+                    if (method.getOwner().isEquivalentTo(Object.class)
+                        || method.getModifiers().contains(JavaModifier.PRIVATE)
+                        || method.getModifiers().contains(JavaModifier.SYNTHETIC)
+                        || startsWithOwner(method)) {
+                      continue;
+                    }
+                    events.add(
+                        SimpleConditionEvent.violated(
+                            repository,
+                            repository.getName()
+                                + " offers "
+                                + method.getFullName()
+                                + " without the owner first"));
+                  }
+                }
+              });
+
   /** Rule 8. */
   static final ArchRule APPLICATION_USES_LITTLE_OF_SPRING_AND_NO_HTTP =
       noClasses()
@@ -197,6 +230,7 @@ final class ArchitectureRules {
     MODULES_FOLLOW_THE_ARROWS,
     MODULES_HAVE_NO_CYCLES,
     DOMAIN_IS_GIVEN_TIME_AND_IDS,
+    REPOSITORIES_ASK_FOR_THE_OWNER_FIRST,
     APPLICATION_USES_LITTLE_OF_SPRING_AND_NO_HTTP,
     ROOT_PACKAGES_ARE_PLAIN_INTERFACES,
     INFRASTRUCTURE_AVOIDS_WEB
@@ -220,6 +254,16 @@ final class ArchitectureRules {
         || (constructor && owner.equals("java.util.Date") && takesNothing(access))
         || (owner.equals("java.security.SecureRandom")
             && (constructor || method.startsWith("getInstance")));
+  }
+
+  private static boolean startsWithOwner(JavaMethod method) {
+    var parameters = method.getRawParameterTypes();
+    if (parameters.isEmpty()) {
+      return false;
+    }
+    var first = parameters.getFirst();
+    return first.getSimpleName().equals("OwnerId")
+        && first.getPackageName().endsWith("getshitdone.shared");
   }
 
   private static boolean takesNothing(JavaAccess<?> access) {

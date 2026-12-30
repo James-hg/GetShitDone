@@ -9,6 +9,7 @@ import static com.getshitdone.ArchitectureRules.INFRASTRUCTURE_AVOIDS_WEB;
 import static com.getshitdone.ArchitectureRules.MODULES_EXPOSE_ONLY_THEIR_ROOT_PACKAGE;
 import static com.getshitdone.ArchitectureRules.MODULES_FOLLOW_THE_ARROWS;
 import static com.getshitdone.ArchitectureRules.MODULES_HAVE_NO_CYCLES;
+import static com.getshitdone.ArchitectureRules.REPOSITORIES_ASK_FOR_THE_OWNER_FIRST;
 import static com.getshitdone.ArchitectureRules.ROOT_PACKAGES_ARE_PLAIN_INTERFACES;
 import static com.getshitdone.ArchitectureRules.WEB_AVOIDS_PERSISTENCE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,8 +18,10 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import archfixtures.getshitdone.calendar.BadRoots;
 import archfixtures.getshitdone.calendar.CalendarApi;
 import archfixtures.getshitdone.calendar.CalendarUsingFeed;
+import archfixtures.getshitdone.calendar.application.BadRepositories;
 import archfixtures.getshitdone.calendar.application.BadServices;
 import archfixtures.getshitdone.calendar.application.BadSpringServices;
+import archfixtures.getshitdone.calendar.application.ItemRepository;
 import archfixtures.getshitdone.calendar.application.ItemService;
 import archfixtures.getshitdone.calendar.application.RequiresCallersTransaction;
 import archfixtures.getshitdone.calendar.domain.BadDomain;
@@ -32,6 +35,7 @@ import archfixtures.getshitdone.calendar.web.ItemController;
 import archfixtures.getshitdone.calendar.web.ShortcutController;
 import archfixtures.getshitdone.feed.FeedApi;
 import archfixtures.getshitdone.feed.application.PeekingFeed;
+import archfixtures.getshitdone.preferences.application.BadPreferencesRepository;
 import archfixtures.getshitdone.shared.OwnerId;
 import archfixtures.getshitdone.shared.SharedUsingModule;
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -72,6 +76,7 @@ class ArchitectureTest {
             PlainItem.class,
             NamedJdkItem.class,
             ItemService.class,
+            ItemRepository.class,
             RequiresCallersTransaction.class,
             ItemController.class,
             ItemEntity.class,
@@ -149,6 +154,19 @@ class ArchitectureTest {
       })
   void domainReadingTheClockOrMakingIdsIsCaught(Class<?> offender) {
     assertCaught(DOMAIN_IS_GIVEN_TIME_AND_IDS, offender);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      classes = {
+        BadRepositories.FindsByIdAloneRepository.class,
+        BadRepositories.TakesTheOwnerSecondRepository.class,
+        BadRepositories.ListsEveryonesRepository.class,
+        BadRepositories.InheritsSpringDataRepository.class,
+        BadPreferencesRepository.class
+      })
+  void repositoryNotAskingForTheOwnerFirstIsCaught(Class<?> offender) {
+    assertCaught(REPOSITORIES_ASK_FOR_THE_OWNER_FIRST, offender);
   }
 
   @ParameterizedTest
