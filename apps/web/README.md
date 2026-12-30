@@ -3,7 +3,15 @@
 The Next.js app. Today at `/`, Calendar at `/calendar` and Settings at
 `/settings` share the navigation and need a login. `/login` and `/register` do
 not, and have none. `/register` creates an account from an invitation link, then
-logs in. Settings changes the time zone and manages categories.
+logs in. Settings changes the time zone and manages categories. "Add event" on
+Today and Calendar opens `/events/new`.
+
+## Adding an event
+
+- Each form makes one `Idempotency-Key` and sends it with every attempt, so that
+  saving again after a lost connection saves nothing new.
+- Dates and times are sent as chosen. The browser never converts between zones.
+- The title is private: it stays in memory, never in the address or in storage.
 
 ## Sessions
 
@@ -70,5 +78,8 @@ the stub, so run `npm run build` again before `npm start`.
   the navigation.
 - `src/features/session` holds that frame and the login and logout calls.
   `src/features/forms` holds what the forms share.
+- `src/features/events` holds the form for a new event, its link and its
+  "saved" message. `src/features/occurrences` holds the key of the queries for
+  what appears on a date.
 - `src/features/<name>` holds page content. `today` and `calendar` cannot import each other.
 - `fetch` is allowed only in `src/api`.

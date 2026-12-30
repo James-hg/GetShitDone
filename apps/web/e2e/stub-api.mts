@@ -1,7 +1,7 @@
 // A stand-in for the API that answers with the examples in the contract.
 // Playwright starts it beside the web app. Types are checked against the
 // generated schema, so a contract change that breaks an example is noticed.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   createServer,
   type IncomingHttpHeaders,
@@ -21,12 +21,16 @@ export type Behaviour = {
   // Settings and categories: reading them, and changing them.
   reads: "ok" | "fails";
   writes: "ok" | "fails" | "hold";
+  // Saving an event. "loseAnswer" saves it, and then what the forwarding
+  // answers takes the place of the API's answer.
+  items: "ok" | "hold" | "loseAnswer";
 };
 
 // What the account has, which a test can also set.
 export type Data = {
   timezone: string;
   categories: Schemas["Category"][];
+  items: Schemas["Item"][];
 };
 
 export type RecordedRequest = {
@@ -50,6 +54,7 @@ const usual: Behaviour = {
   logout: "ok",
   reads: "ok",
   writes: "ok",
+  items: "ok",
 };
 
 // A new account's categories.
@@ -61,6 +66,7 @@ const startingData = (): Data => ({
     category("Personal", "#7c3aed", false),
     category("Health", "#15803d", false),
   ],
+  items: [],
 });
 
 function category(
@@ -78,6 +84,8 @@ let recorded: RecordedRequest[] = [];
 let held: (() => void)[] = [];
 // The ids of the sessions that are still good.
 const sessions = new Set<string>();
+// The keys that saved something, with what they saved.
+const keys = new Map<string, { digest: string; itemId: string }>();
 
 function sendProblem(
   response: ServerResponse,
@@ -372,6 +380,197 @@ function settings(
   else answer();
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HOUR = 3_600_000;
+
+// What a clock in the zone reads at an instant, written as if it were in UTC.
+function reading(instant: number, zone: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).formatToParts(instant);
+  const get = (type: string) => parts.find((one) => one.type === type)!.value;
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+const asUtc = (local: string) => Date.parse(`${local}Z`);
+
+// The first instant at which the zone's clocks read this, or null if they skip
+// it. A time that happens twice means the earlier one.
+function instantOf(local: string, zone: string): number | null {
+  const instants = [-24 * HOUR, 24 * HOUR]
+    .map((away) => {
+      const near = asUtc(local) + away;
+      return asUtc(local) - (asUtc(reading(near, zone)) - near);
+    })
+    .filter((instant) => reading(instant, zone) === local);
+  return instants.length > 0 ? Math.min(...instants) : null;
+}
+
+// Such as 2027-01-04T09:00:00-08:00.
+function withOffset(local: string, zone: string) {
+  const offset = (asUtc(local) - instantOf(local, zone)!) / 60_000;
+  const two = (value: number) => String(value).padStart(2, "0");
+  const size = Math.abs(offset);
+  return `${local}:00${offset < 0 ? "-" : "+"}${two(Math.floor(size / 60))}:${two(size % 60)}`;
+}
+
+function timeError(
+  field: "startLocal" | "endLocal",
+  local: string,
+  zone: string | undefined,
+): Schemas["FieldError"] | undefined {
+  const real =
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local) &&
+    !Number.isNaN(asUtc(local)) &&
+    new Date(asUtc(local)).toISOString().startsWith(local);
+  if (!real) {
+    return { field, code: "INVALID_FORMAT", message: "Enter a date and time" };
+  }
+  if (local < "2000" || local >= "2101") {
+    return {
+      field,
+      code: "OUT_OF_RANGE",
+      message: "Use a year from 2000 to 2100",
+    };
+  }
+  if (zone && instantOf(local, zone) === null) {
+    let later = asUtc(local);
+    let suggestion = local;
+    while (instantOf(suggestion, zone) === null) {
+      later += HOUR;
+      suggestion = new Date(later).toISOString().slice(0, 16);
+    }
+    return {
+      field,
+      code: "TIME_DOES_NOT_EXIST",
+      message: "The clocks skip this time",
+      suggestion,
+    };
+  }
+}
+
+function createItem(
+  response: ServerResponse,
+  key: string | string[] | undefined,
+  body: string,
+) {
+  if (typeof key !== "string" || !UUID.test(key)) {
+    return sendProblem(response, 400, "BAD_REQUEST", "Send an Idempotency-Key");
+  }
+  const sent = JSON.parse(body) as Schemas["NewItem"];
+  const title = sent.title.normalize("NFC").trim();
+  const categoryId = sent.categoryId ?? null;
+  const digest = createHash("sha256")
+    .update(
+      JSON.stringify([
+        sent.type,
+        title,
+        sent.timezone,
+        sent.startLocal,
+        sent.endLocal,
+        categoryId,
+        sent.countsTowardWorkload ?? null,
+      ]),
+    )
+    .digest("hex");
+
+  const send = (item: Schemas["Item"]) => {
+    response.writeHead(201, {
+      "Content-Type": "application/json",
+      Location: `/api/v1/items/${item.id}`,
+      ETag: '"0"',
+      "X-Request-Id": requestId,
+    });
+    response.end(JSON.stringify(item));
+  };
+
+  const before = keys.get(key);
+  if (before) {
+    const item = data.items.find((one) => one.id === before.itemId);
+    if (before.digest === digest && item) return send(item);
+    return sendProblem(response, 409, "ALREADY_SAVED", "Already saved");
+  }
+
+  const errors: Schemas["FieldError"][] = [];
+  const zone = isZone(sent.timezone) ? sent.timezone : undefined;
+  if (sent.type !== "EVENT") {
+    errors.push({ field: "type", code: "UNKNOWN", message: "Unknown type" });
+  }
+  if (title === "") {
+    errors.push({ field: "title", code: "REQUIRED", message: "Enter a title" });
+  } else if ([...title].length > 255) {
+    errors.push({
+      field: "title",
+      code: "TOO_LONG",
+      message: "Use at most 255 characters",
+    });
+  }
+  if (!zone) {
+    errors.push({
+      field: "timezone",
+      code: "INVALID_FORMAT",
+      message: "Choose a time zone from the list",
+    });
+  }
+  const start = timeError("startLocal", sent.startLocal, zone);
+  const end = timeError("endLocal", sent.endLocal, zone);
+  if (start) errors.push(start);
+  if (end) errors.push(end);
+  else if (!start && sent.endLocal <= sent.startLocal) {
+    errors.push({
+      field: "endLocal",
+      code: "NOT_AFTER_START",
+      message: "Choose an end after the start",
+    });
+  }
+  const chosen = data.categories.find((one) => one.id === categoryId);
+  if (categoryId !== null && !chosen) {
+    errors.push({
+      field: "categoryId",
+      code: "UNKNOWN",
+      message: "Choose a category from the list",
+    });
+  }
+  // A refused request does not use up its key.
+  if (errors.length > 0) return sendInvalid(response, errors);
+
+  const item: Schemas["Item"] = {
+    id: randomUUID(),
+    type: "EVENT",
+    title,
+    timezone: sent.timezone,
+    startLocal: sent.startLocal,
+    endLocal: sent.endLocal,
+    startAt: withOffset(sent.startLocal, sent.timezone),
+    endAt: withOffset(sent.endLocal, sent.timezone),
+    categoryId,
+    countsTowardWorkload:
+      sent.countsTowardWorkload ?? chosen?.countsTowardWorkload ?? false,
+  };
+  data.items.push(item);
+  keys.set(key, { digest, itemId: item.id });
+  if (behaviour.items === "loseAnswer") return sendProxyError(response);
+  send(item);
+}
+
+function items(
+  response: ServerResponse,
+  session: string | undefined,
+  key: string | string[] | undefined,
+  body: string,
+) {
+  if (!session || !sessions.has(session)) return sendUnauthenticated(response);
+  const answer = () => createItem(response, key, body);
+  if (behaviour.items === "hold") held.push(answer);
+  else answer();
+}
+
 createServer((request, response) => {
   const method = request.method ?? "";
   const path = request.url ?? "";
@@ -405,6 +604,7 @@ createServer((request, response) => {
         data = startingData();
         recorded = [];
         sessions.clear();
+        keys.clear();
       }
       return response.writeHead(204).end();
     }
@@ -426,6 +626,13 @@ createServer((request, response) => {
     }
 
     switch (`${method} ${path}`) {
+      case "POST /api/v1/items":
+        return items(
+          response,
+          session,
+          request.headers["idempotency-key"],
+          body,
+        );
       case "GET /api/v1/me":
         return getMe(response, session);
       case "POST /api/v1/auth/register":
