@@ -259,9 +259,12 @@ export interface components {
             countsTowardWorkload?: boolean | null;
         };
         NewItem: {
-            /** @enum {string} */
+            /**
+             * @description Missing is `REQUIRED`. Anything else is `INVALID_FORMAT`
+             * @enum {string}
+             */
             type: "EVENT";
-            /** @description Trimmed by the server. 1 to 255 characters */
+            /** @description Trimmed by the server. 1 to 255 characters, without line breaks or other control characters */
             title: string;
             /** @description A region name such as `America/Vancouver` */
             timezone: string;
@@ -333,7 +336,7 @@ export interface components {
             field: string;
             /** @enum {string} */
             code: "REQUIRED" | "TOO_SHORT" | "TOO_LONG" | "INVALID_FORMAT" | "ALREADY_USED" | "UNKNOWN" | "OUT_OF_RANGE" | "NOT_AFTER_START" | "TIME_DOES_NOT_EXIST";
-            /** @description Only with `TIME_DOES_NOT_EXIST`. The nearest later time that exists, in the same form as the field, such as `2027-03-14T03:30` */
+            /** @description Only with `TIME_DOES_NOT_EXIST`. The time moved later by as much as the clocks skip, in the same form as the field, such as `2027-03-14T03:30` */
             suggestion?: string;
             message: string;
         };

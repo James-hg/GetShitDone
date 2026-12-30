@@ -41,10 +41,10 @@ Storing a local end instead can produce an invalid event. In Toronto, 01:30 to 0
 | | Derive on read (adopted) | Store the instant too |
 |---|---|---|
 | After a rule change | Correct as soon as the server has the new rules | Wrong until a repair job has rewritten every affected row |
-| Range query | Fetch a day extra on each side, then filter exactly in Java | Exact in SQL |
+| Range query | Fetch two days extra on each side, then filter exactly in Java | Exact in SQL |
 | Extra parts | None | A repair job and a record of which rules were used |
 
-One extra day is enough because no zone is more than 14 hours from UTC. A window is at most 62 days for one person, so the extra rows are few. ARCH-05 confirms the columns and index.
+Two days are needed because two zones can be 26 hours apart, UTC+14 and UTC−12. (Corrected 29 December 2026. This said one day, which missed an event at 01:00 in Kiritimati that still belonged to the week at UTC−12.) The start is compared with the end of the range, and the start plus the duration with its beginning, so that long events are found. A window is at most 62 days for one person, so the extra rows are few. ARCH-05 confirms the columns and index.
 
 ### 3. Send local times in requests
 

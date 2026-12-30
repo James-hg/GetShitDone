@@ -33,8 +33,8 @@ Showing events (CAL-02W), editing, deleting, all-day, repeating. The form does n
 | Field | Starts as |
 |---|---|
 | Date | Today on this device, or `?date=2027-01-04` in the address if that is a real date |
-| Start | The next full hour |
-| End | One hour after the start. Changing the start moves the end with it, keeping the length, until the person changes the end |
+| Start | The next full hour. After 23:00 that is 00:00 tomorrow, but a date from the address is kept |
+| End | One hour after the start. Changing the start moves the end with it and keeps the latest length. If the end is empty or not after the start, it stays |
 | Time zone | The account's saved zone |
 | Category | None |
 
