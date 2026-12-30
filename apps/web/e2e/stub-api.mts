@@ -595,7 +595,15 @@ createServer((request, response) => {
       } else if (path === "/__stub/behaviour") {
         Object.assign(behaviour, JSON.parse(body));
       } else if (path === "/__stub/release") {
-        releaseHeld();
+        // A test may ask before the request it means has arrived. Wait for it,
+        // unless the test has ended.
+        const release = () => {
+          if (response.destroyed) return;
+          if (held.length === 0) return setTimeout(release, 20);
+          releaseHeld();
+          response.writeHead(204).end();
+        };
+        return release();
       } else if (path === "/__stub/end-sessions") {
         sessions.clear();
       } else if (path === "/__stub/reset") {

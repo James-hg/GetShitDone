@@ -9,7 +9,9 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   // The tests share one stub API, so they take turns.
   workers: 1,
-  use: { baseURL },
+  // Kept only for a test that fails. CI uploads it, since a rare failure may
+  // not happen again.
+  use: { baseURL, trace: "retain-on-failure" },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
