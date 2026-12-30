@@ -11,7 +11,7 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "API_ORIGIN=http://127.0.0.1:4390 next build && playwright test",
+    "test:e2e": "API_ORIGIN=http://127.0.0.1:${STUB_PORT:-4390} next build && playwright test",
     "api:generate": "openapi-typescript ../../contracts/openapi.yaml --output src/api/schema.d.ts",
     "api:check": "openapi-typescript ../../contracts/openapi.yaml --output src/api/schema.d.ts --check"
   },

@@ -1,0 +1,28 @@
+.card {
+  box-sizing: border-box;
+  padding: 0.125rem 0.25rem;
+  border: 1px solid;
+  border-radius: 0.25rem;
+  background: Canvas;
+  overflow-wrap: anywhere;
+}
+
+/* The page's own text color, so that the ring shows around any category. */
+.card:focus-visible {
+  outline: 3px solid CanvasText;
+  outline-offset: 1px;
+}
+
+.words,
+.words > * {
+  display: block;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 32rem;
+  padding: 0;
+  list-style: none;
+}

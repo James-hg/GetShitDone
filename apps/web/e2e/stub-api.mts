@@ -24,6 +24,8 @@ export type Behaviour = {
   // Saving an event. "loseAnswer" saves it, and then what the forwarding
   // answers takes the place of the API's answer.
   items: "ok" | "hold" | "loseAnswer";
+  // Reading what appears between two dates.
+  occurrences: "ok" | "fails" | "hold" | "tooMany";
 };
 
 // What the account has, which a test can also set.
@@ -55,6 +57,7 @@ const usual: Behaviour = {
   reads: "ok",
   writes: "ok",
   items: "ok",
+  occurrences: "ok",
 };
 
 // A new account's categories.
@@ -371,6 +374,9 @@ function settings(
         }
         if (method === "PATCH") return saveCategory(response, body, found);
         data.categories = data.categories.filter((one) => one !== found);
+        for (const item of data.items) {
+          if (item.categoryId === found.id) item.categoryId = null;
+        }
         return response.writeHead(204).end();
       }
     }
@@ -412,24 +418,27 @@ function instantOf(local: string, zone: string): number | null {
   return instants.length > 0 ? Math.min(...instants) : null;
 }
 
-// Such as 2027-01-04T09:00:00-08:00.
-function withOffset(local: string, zone: string) {
-  const offset = (asUtc(local) - instantOf(local, zone)!) / 60_000;
+// An instant as written in a zone, such as 2027-01-04T09:00:00-07:00.
+function written(instant: number, zone: string) {
+  const local = reading(instant, zone);
+  const offset = (asUtc(local) - instant) / 60_000;
   const two = (value: number) => String(value).padStart(2, "0");
   const size = Math.abs(offset);
   return `${local}:00${offset < 0 ? "-" : "+"}${two(Math.floor(size / 60))}:${two(size % 60)}`;
 }
+
+// A date and time that could be on a calendar somewhere.
+const isReading = (local: string) =>
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local) &&
+  !Number.isNaN(asUtc(local)) &&
+  new Date(asUtc(local)).toISOString().startsWith(local);
 
 function timeError(
   field: "startLocal" | "endLocal",
   local: string,
   zone: string | undefined,
 ): Schemas["FieldError"] | undefined {
-  const real =
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local) &&
-    !Number.isNaN(asUtc(local)) &&
-    new Date(asUtc(local)).toISOString().startsWith(local);
-  if (!real) {
+  if (!isReading(local)) {
     return { field, code: "INVALID_FORMAT", message: "Enter a date and time" };
   }
   if (local < "2000" || local >= "2101") {
@@ -547,8 +556,8 @@ function createItem(
     timezone: sent.timezone,
     startLocal: sent.startLocal,
     endLocal: sent.endLocal,
-    startAt: withOffset(sent.startLocal, sent.timezone),
-    endAt: withOffset(sent.endLocal, sent.timezone),
+    startAt: written(instantOf(sent.startLocal, sent.timezone)!, sent.timezone),
+    endAt: written(instantOf(sent.endLocal, sent.timezone)!, sent.timezone),
     categoryId,
     countsTowardWorkload:
       sent.countsTowardWorkload ?? chosen?.countsTowardWorkload ?? false,
@@ -568,6 +577,85 @@ function items(
   if (!session || !sessions.has(session)) return sendUnauthenticated(response);
   const answer = () => createItem(response, key, body);
   if (behaviour.items === "hold") held.push(answer);
+  else answer();
+}
+
+// Everything that overlaps the dates, in the zone asked for, worked out from
+// the saved events so that a change to them shows.
+function sendOccurrences(response: ServerResponse, query: URLSearchParams) {
+  const from = query.get("from") ?? "";
+  const to = query.get("to") ?? "";
+  const zone = query.get("zone") ?? "";
+  const errors: Schemas["FieldError"][] = [];
+  for (const [field, date] of [
+    ["from", from],
+    ["to", to],
+  ] as const) {
+    if (!isReading(`${date}T00:00`)) {
+      errors.push({ field, code: "INVALID_FORMAT", message: "Not a date" });
+    }
+  }
+  // A "+" that was not percent-encoded has arrived as a space.
+  if (!isZone(zone)) {
+    errors.push({
+      field: "zone",
+      code: "INVALID_FORMAT",
+      message: "Not a zone",
+    });
+  }
+  const days = (Date.parse(to) - Date.parse(from)) / (24 * HOUR);
+  if (errors.length === 0 && !(days >= 1 && days <= 62)) {
+    errors.push({ field: "to", code: "OUT_OF_RANGE", message: "1 to 62 days" });
+  }
+  if (errors.length > 0) return sendInvalid(response, errors);
+  if (behaviour.occurrences === "tooMany") {
+    return sendProblem(response, 422, "TOO_MANY_RESULTS", "Too many");
+  }
+
+  // Midnight, or where the clocks skip it, the hour after.
+  const midnight = (date: string) =>
+    instantOf(`${date}T00:00`, zone) ?? instantOf(`${date}T01:00`, zone)!;
+  const found = data.items
+    .map((item) => ({
+      item,
+      start: instantOf(item.startLocal, item.timezone)!,
+      end: instantOf(item.endLocal, item.timezone)!,
+    }))
+    .filter(({ start, end }) => start < midnight(to) && end > midnight(from))
+    .sort(
+      (a, b) =>
+        a.start - b.start ||
+        a.end - b.end ||
+        a.item.title.toLowerCase().localeCompare(b.item.title.toLowerCase()),
+    );
+  const occurrences: Schemas["Occurrence"][] = found.map(
+    ({ item, start, end }) => ({
+      itemId: item.id,
+      occurrenceKey: "once",
+      type: "EVENT",
+      title: item.title,
+      categoryId: item.categoryId,
+      startAt: written(start, zone),
+      endAt: written(end, zone),
+      timezone: item.timezone,
+      startLocal: item.startLocal,
+      endLocal: item.endLocal,
+    }),
+  );
+  sendJson(response, 200, occurrences);
+}
+
+function occurrences(
+  response: ServerResponse,
+  session: string | undefined,
+  query: URLSearchParams,
+) {
+  if (!session || !sessions.has(session)) return sendUnauthenticated(response);
+  const answer = () =>
+    behaviour.occurrences === "fails"
+      ? sendProxyError(response)
+      : sendOccurrences(response, query);
+  if (behaviour.occurrences === "hold") held.push(answer);
   else answer();
 }
 
@@ -627,6 +715,11 @@ createServer((request, response) => {
       if (!token) response.setHeader("Set-Cookie", csrfCookie());
     } else if (!token || request.headers["x-xsrf-token"] !== token) {
       return sendProblem(response, 403, "CSRF_INVALID", "Reload and retry");
+    }
+
+    const address = new URL(path, "http://stub");
+    if (method === "GET" && address.pathname === "/api/v1/occurrences") {
+      return occurrences(response, session, address.searchParams);
     }
 
     if (/^\/api\/v1\/(preferences$|categories(\/|$))/.test(path)) {

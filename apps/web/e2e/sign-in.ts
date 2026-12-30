@@ -14,4 +14,6 @@ export async function signIn(page: Page) {
   await page.goto("/login");
   await fillLogin(page);
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+  // Today's own reads are over, so none of them meets a session ended next.
+  await expect(page.getByText("Loading…")).toHaveCount(0);
 }

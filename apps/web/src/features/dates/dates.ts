@@ -78,3 +78,83 @@ export function mondayOf(date: string): string | null {
   const daysAfterMonday = (new Date(minutes * 60_000).getUTCDay() + 6) % 7;
   return fromMinutes(minutes - daysAfterMonday * 24 * 60).slice(0, 10);
 }
+
+export function addDays(date: string, days: number): string {
+  return fromMinutes(toMinutes(`${date}T00:00`)! + days * 24 * 60).slice(0, 10);
+}
+
+// The seven days of the week that a Monday starts.
+export const weekOf = (monday: string) =>
+  [0, 1, 2, 3, 4, 5, 6].map((days) => addDays(monday, days));
+
+// The Monday of the week asked for in an address, or null if it names none. The
+// weeks before and after it have to be dates too.
+export function readWeek(asked: string | null): string | null {
+  const monday = asked === null ? null : mondayOf(asked);
+  return monday && isDate(addDays(monday, -7)) && isDate(addDays(monday, 14))
+    ? monday
+    : null;
+}
+
+// Written out here rather than by Intl, so that no zone or locale of the
+// device can change what a date is called.
+const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+function partsOf(date: string) {
+  const at = new Date(toMinutes(`${date}T00:00`)! * 60_000);
+  return {
+    weekday: WEEKDAYS[at.getUTCDay()]!,
+    day: at.getUTCDate(),
+    month: MONTHS[at.getUTCMonth()]!,
+    year: at.getUTCFullYear(),
+  };
+}
+
+// Such as "Monday 4 January".
+export function dayName(date: string): string {
+  const { weekday, day, month } = partsOf(date);
+  return `${weekday} ${day} ${month}`;
+}
+
+// Such as "Mon 4 Jan".
+export function shortDayName(date: string): string {
+  const { weekday, day, month } = partsOf(date);
+  return `${weekday.slice(0, 3)} ${day} ${month.slice(0, 3)}`;
+}
+
+export const yearOf = (date: string) => partsOf(date).year;
+
+// Such as "4 to 10 January 2027", naming the month and year of the first day
+// only where they differ from those of the last.
+export function weekName(monday: string): string {
+  const first = partsOf(monday);
+  const last = partsOf(addDays(monday, 6));
+  const from = [
+    first.day,
+    ...(first.month === last.month ? [] : [first.month]),
+    ...(first.year === last.year ? [] : [first.year]),
+  ].join(" ");
+  return `${from} to ${last.day} ${last.month} ${last.year}`;
+}
