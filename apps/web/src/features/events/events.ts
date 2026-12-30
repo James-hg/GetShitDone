@@ -3,7 +3,9 @@ import { asProblem, RequestFailed, requestIdOf } from "@/api/problem";
 import type { components } from "@/api/schema";
 
 export type NewItem = components["schemas"]["NewItem"];
-export type Item = components["schemas"]["Item"];
+type AnyItem = components["schemas"]["Item"];
+type TimeField = "timezone" | "startLocal" | "endLocal" | "startAt" | "endAt";
+export type Item = AnyItem & { [name in TimeField]: string };
 export type ItemChange = components["schemas"]["ItemChange"];
 export type Undo = components["schemas"]["Undo"];
 export type FieldName =
@@ -92,12 +94,16 @@ export async function createEvent(
 
 export const ITEM_KEY = ["item"];
 
+// Stopgap until CAL-09W: what is all-day or has no end cannot be opened yet.
+const hasTimes = (item: AnyItem): item is Item =>
+  item.startAt !== null && item.endAt !== null;
+
 // Null when there is no such event, or it is another account's.
 export async function getItem(id: string): Promise<Item | null> {
   const { data, error, response } = await api.GET("/items/{id}", {
     params: { path: { id } },
   });
-  if (response.ok && data) return data;
+  if (response.ok && data && hasTimes(data)) return data;
   if (asProblem(error).code === "NOT_FOUND") return null;
   throw new RequestFailed(requestIdOf(error, response));
 }
@@ -125,7 +131,9 @@ export async function changeItem(
       params: from(id, version),
       body,
     });
-    if (response.ok && data) return { kind: "saved", ...data };
+    if (response.ok && data && hasTimes(data.item)) {
+      return { kind: "saved", item: data.item, undo: data.undo };
+    }
 
     const problem = asProblem(error);
     if (problem.code === "CHANGED_SINCE") return { kind: "changedSince" };
