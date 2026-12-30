@@ -143,6 +143,68 @@ export interface paths {
         patch: operations["changeCategory"];
         trace?: never;
     };
+    "/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a new event
+         * @description Sending the same `Idempotency-Key` and the same details again returns the first item, with
+         *     201 as before. The same key with different details is 409 `ALREADY_SAVED`. A refused request
+         *     does not use up its key. Keys are remembered for 24 hours.
+         */
+        post: operations["createItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One item */
+        get: operations["getItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/occurrences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What appears between two dates
+         * @description Everything that overlaps the dates, by start, then end, then title. Something that ends
+         *     exactly as the first date begins, or starts exactly as the last one ends, is left out.
+         *     A range of no days, or of more than 62, is `OUT_OF_RANGE` on `to`. An unknown zone is
+         *     `INVALID_FORMAT` on `zone`. More than 5,000 results is `TOO_MANY_RESULTS`.
+         */
+        get: operations["listOccurrences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -196,6 +258,68 @@ export interface components {
             color?: string | null;
             countsTowardWorkload?: boolean | null;
         };
+        NewItem: {
+            /** @enum {string} */
+            type: "EVENT";
+            /** @description Trimmed by the server. 1 to 255 characters */
+            title: string;
+            /** @description A region name such as `America/Vancouver` */
+            timezone: string;
+            /** @description Date and time as on a clock in `timezone`, without an offset, in whole minutes, such as `2027-01-04T09:00`. From the year 2000 to 2100. A time that happens twice means the earlier one. A time the clocks skip is `TIME_DOES_NOT_EXIST` */
+            startLocal: string;
+            /** @description As `startLocal`. `NOT_AFTER_START` if it is not later */
+            endLocal: string;
+            /**
+             * Format: uuid
+             * @description `UNKNOWN` if the account has no such category
+             */
+            categoryId?: string | null;
+            /** @description Omitted or null takes the category's setting, or false without a category */
+            countsTowardWorkload?: boolean | null;
+        };
+        Item: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "EVENT";
+            title: string;
+            timezone: string;
+            startLocal: string;
+            endLocal: string;
+            /**
+             * Format: date-time
+             * @description In the item's own zone, such as `2027-01-04T09:00:00-07:00`
+             */
+            startAt: string;
+            /** Format: date-time */
+            endAt: string;
+            /** Format: uuid */
+            categoryId: string | null;
+            countsTowardWorkload: boolean;
+        };
+        Occurrence: {
+            /** Format: uuid */
+            itemId: string;
+            /** @description Tells the occurrences of one item apart. Do not read a meaning into it */
+            occurrenceKey: string;
+            /** @enum {string} */
+            type: "EVENT";
+            title: string;
+            /** Format: uuid */
+            categoryId: string | null;
+            /**
+             * Format: date-time
+             * @description In the zone that was asked for, always with seconds and an offset, such as `2027-01-04T11:00:00-05:00`. Show its clock reading as it is, without converting
+             */
+            startAt: string;
+            /** Format: date-time */
+            endAt: string;
+            /** @description The item's own zone */
+            timezone: string;
+            /** @description The clock reading in the item's own zone, such as `2027-01-04T09:00` */
+            startLocal: string;
+            endLocal: string;
+        };
         Problem: {
             status: number;
             /** @description Stable. New codes may be added, so treat an unknown one as a general failure */
@@ -208,7 +332,9 @@ export interface components {
         FieldError: {
             field: string;
             /** @enum {string} */
-            code: "REQUIRED" | "TOO_SHORT" | "TOO_LONG" | "INVALID_FORMAT" | "ALREADY_USED";
+            code: "REQUIRED" | "TOO_SHORT" | "TOO_LONG" | "INVALID_FORMAT" | "ALREADY_USED" | "UNKNOWN" | "OUT_OF_RANGE" | "NOT_AFTER_START" | "TIME_DOES_NOT_EXIST";
+            /** @description Only with `TIME_DOES_NOT_EXIST`. The nearest later time that exists, in the same form as the field, such as `2027-03-14T03:30` */
+            suggestion?: string;
             message: string;
         };
     };
@@ -252,7 +378,10 @@ export interface components {
     };
     parameters: never;
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description The item's version, in quotes. It changes whenever the item does */
+        ETag: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -550,6 +679,119 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["InvalidFields"];
+        };
+    };
+    createItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A random UUID, one for each form. Missing or malformed is 400 */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "type": "EVENT",
+                 *       "title": "Java lecture",
+                 *       "timezone": "America/Vancouver",
+                 *       "startLocal": "2027-01-04T09:00",
+                 *       "endLocal": "2027-01-04T11:00",
+                 *       "categoryId": "5f0c8a52-6d0f-4f0e-9a55-0c5d3c1f7b11"
+                 *     }
+                 */
+                "application/json": components["schemas"]["NewItem"];
+            };
+        };
+        responses: {
+            /** @description The saved item */
+            201: {
+                headers: {
+                    /** @description Such as `/api/v1/items/{id}` */
+                    Location?: string;
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `ALREADY_SAVED` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["InvalidFields"];
+        };
+    };
+    getItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listOccurrences: {
+        parameters: {
+            query: {
+                /** @description The first date */
+                from: string;
+                /** @description The date after the last one */
+                to: string;
+                /** @description The region name of the device's zone. The dates and every `startAt` and `endAt` are in it */
+                zone: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The occurrences */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Occurrence"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `INVALID_FIELDS` or `TOO_MANY_RESULTS` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
 }
