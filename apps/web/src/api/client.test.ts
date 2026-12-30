@@ -55,6 +55,34 @@ test("calls GET /me first when there is no cookie", async () => {
   expect(header()).toBe("from-get-me");
 });
 
+// As seen in WebKit: the login was sent without the header, and refused.
+test("waits for a cookie that appears after its answer", async () => {
+  vi.stubGlobal("fetch", async (request: Request) => {
+    sent.push(request);
+    if (request.method === "GET") {
+      setTimeout(() => (document.cookie = "csrf=late"), 50);
+    }
+    return new Response("{}", { status: 401 });
+  });
+
+  await api.POST("/auth/login", { body: { email: "", password: "" } });
+
+  expect(calls()).toEqual(["GET /api/v1/me", "POST /api/v1/auth/login"]);
+  expect(header()).toBe("late");
+});
+
+test("sends the request without a token if no cookie appears", async () => {
+  vi.stubGlobal("fetch", async (request: Request) => {
+    sent.push(request);
+    return new Response("{}", { status: 401 });
+  });
+
+  await api.POST("/auth/logout");
+
+  expect(calls()).toEqual(["GET /api/v1/me", "POST /api/v1/auth/logout"]);
+  expect(header()).toBeNull();
+});
+
 test.each(["put", "patch", "delete"])("protects %s too", async (method) => {
   document.cookie = "csrf=abc";
   // The contract has no such operation yet, so the types do not offer one.
