@@ -67,7 +67,7 @@ const open = () =>
   );
 
 const card = (title = "Java lecture") =>
-  screen.findByRole("article", { name: new RegExp(title) });
+  screen.findByRole("link", { name: new RegExp(title) });
 const reads = () => asked.filter((url) => url.pathname.endsWith("occurrences"));
 const focus = () =>
   act(async () => void window.dispatchEvent(new Event("focus")));
@@ -186,7 +186,7 @@ test("shows the events, and a retry, when categories cannot be read", async () =
   answers["/api/v1/categories"] = () => json(200, [school]);
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-  await screen.findByRole("article", { name: /School/ });
+  await screen.findByRole("link", { name: /School/ });
 });
 
 test("reads categories again on focus, for one made elsewhere", async () => {
@@ -197,7 +197,7 @@ test("reads categories again on focus, for one made elsewhere", async () => {
 
   await focus();
 
-  expect(await screen.findByRole("article", { name: /School/ })).toBeDefined();
+  expect(await screen.findByRole("link", { name: /School/ })).toBeDefined();
 });
 
 // The window can get focus back without the page ever having been hidden, and
@@ -242,7 +242,7 @@ test("after midnight, shows only the new day's events", async () => {
   expect(await card("Lab")).toBeDefined();
   expect(screen.getByText("Tuesday 5 January 2027")).toBeDefined();
   const list = screen.getByRole("list", { name: "Today's events" });
-  expect(within(list).getAllByRole("article")).toHaveLength(1);
+  expect(within(list).getAllByRole("link")).toHaveLength(1);
   expect(reads().at(-1)!.searchParams.get("from")).toBe("2027-01-05");
   // Both days are kept under the shared key, so that saving refreshes them.
   expect(

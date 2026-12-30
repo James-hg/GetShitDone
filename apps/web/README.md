@@ -4,7 +4,7 @@ The Next.js app. Today at `/`, Calendar at `/calendar` and Settings at
 `/settings` share the navigation and need a login. `/login` and `/register` do
 not, and have none. `/register` creates an account from an invitation link, then
 logs in. Settings changes the time zone and manages categories. "Add event" on
-Today and Calendar opens `/events/new`.
+Today and Calendar opens `/events/new`, and an event opens `/events/{id}`.
 
 ## Adding an event
 
@@ -12,6 +12,18 @@ Today and Calendar opens `/events/new`.
   saving again after a lost connection saves nothing new.
 - Dates and times are sent as chosen. The browser never converts between zones.
 - The title is private: it stays in memory, never in the address or in storage.
+
+## Changing and deleting
+
+- Selecting an event opens `/events/{id}`. The event is read once, as the page
+  opens. The address says which page and week it was opened from, in fixed words
+  and a date.
+- Only the fields that differ are sent, with the `version` from the body in
+  `If-Match`. After a 412 the page reads the event again and shows what differs.
+- What was sent without an answer counts as changed until the server answers,
+  even if the old text has been typed again.
+- The latest change or deletion can be undone from a message held by the
+  signed-in frame. Events, categories and the open event are then read again.
 
 ## Today and the week
 
@@ -95,7 +107,8 @@ the stub, so run `npm run build` again before `npm start`.
   `src/features/forms` holds what the forms share.
 - `src/features/events` holds the form for a new event, its link and its
   "saved" message. `src/features/occurrences` holds what Today and Calendar read
-  through, and how one event is shown. `src/features/dates` holds date and time
+  through, and how one event is shown. `src/features/events` also holds an event's
+  own page. `src/features/undo` holds the Undo message. `src/features/dates` holds date and time
   arithmetic and the device's today.
 - `src/features/<name>` holds page content. `today` and `calendar` cannot import each other.
 - `fetch` is allowed only in `src/api`.

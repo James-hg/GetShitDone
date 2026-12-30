@@ -71,7 +71,7 @@ async function open() {
       </SignedInShell>
     </StrictMode>,
   );
-  await screen.findByRole("article", { name: /Private title/ });
+  await screen.findByRole("link", { name: /Private title/ });
 }
 
 // Everything every cache holds, wherever it came from.

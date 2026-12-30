@@ -12,6 +12,8 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { onSignedOut } from "@/api/client";
+import { type Offer, OfferUndo } from "@/features/undo/OfferUndo";
+import { UndoMessage } from "@/features/undo/UndoMessage";
 import { newQueryClient } from "./queryClient";
 import { replacePage } from "./replacePage";
 import { type Account, logOut } from "./session";
@@ -33,6 +35,9 @@ export function SignedInShell({ children }: { children: ReactNode }) {
   const [putAway, setPutAway] = useState(false);
   const [restores, setRestores] = useState(0);
   const [logout, setLogout] = useState<"idle" | "sending" | "failed">("idle");
+  // The latest change that can be undone. It names what changed, so it is
+  // dropped wherever private content is.
+  const [offer, setOffer] = useState<Offer | null>(null);
   // Set for as long as logging out decides where to go.
   const loggingOut = useRef(false);
   // Everything read from the server is held here, and nowhere that outlives the
@@ -45,6 +50,7 @@ export function SignedInShell({ children }: { children: ReactNode }) {
       // Someone else may have logged in from another tab since the last check.
       if (accountId.current && accountId.current !== next.id) {
         queryClient.clear();
+        setOffer(null);
       }
       accountId.current = next.id;
       setAccount(next);
@@ -58,6 +64,7 @@ export function SignedInShell({ children }: { children: ReactNode }) {
         // Logout treats this answer as success and goes to a plain /login.
         if (loggingOut.current) return;
         const here = window.location.pathname + window.location.search;
+        setOffer(null);
         setLeaveTo(`/login?next=${encodeURIComponent(here)}`);
       }),
     [],
@@ -75,7 +82,10 @@ export function SignedInShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Removed from the screen first, so that nothing is left watching the cache.
     const hide = () => {
-      flushSync(() => setPutAway(true));
+      flushSync(() => {
+        setOffer(null);
+        setPutAway(true);
+      });
       queryClient.clear();
     };
     const restore = (event: PageTransitionEvent) => {
@@ -85,6 +95,7 @@ export function SignedInShell({ children }: { children: ReactNode }) {
       queryClient.clear();
       flushSync(() => {
         setAccount(null);
+        setOffer(null);
         setLeaveTo(null);
         setLogout("idle");
         setPutAway(false);
@@ -105,6 +116,7 @@ export function SignedInShell({ children }: { children: ReactNode }) {
     setLogout("sending");
 
     if (await logOut()) {
+      setOffer(null);
       setLeaveTo("/login");
     } else {
       // The session still works, so the person stays logged in.
@@ -154,16 +166,20 @@ export function SignedInShell({ children }: { children: ReactNode }) {
           </Link>
         ))}
       </nav>
-      <main className={styles.main}>
-        <QueryClientProvider client={queryClient}>
-          <SessionGate
-            key={`${pathname} ${restores}`}
-            onAccount={handleAccount}
-          >
-            {children}
-          </SessionGate>
-        </QueryClientProvider>
-      </main>
+      <QueryClientProvider client={queryClient}>
+        {/* Before the content, so that the keyboard reaches it early. */}
+        <UndoMessage offer={offer} />
+        <main className={styles.main}>
+          <OfferUndo.Provider value={setOffer}>
+            <SessionGate
+              key={`${pathname} ${restores}`}
+              onAccount={handleAccount}
+            >
+              {children}
+            </SessionGate>
+          </OfferUndo.Provider>
+        </main>
+      </QueryClientProvider>
     </div>
   );
 }

@@ -1,5 +1,8 @@
 .card {
+  display: block;
   box-sizing: border-box;
+  color: CanvasText;
+  text-decoration: none;
   padding: 0.125rem 0.25rem;
   border: 1px solid;
   border-radius: 0.25rem;

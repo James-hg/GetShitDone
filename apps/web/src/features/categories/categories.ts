@@ -15,7 +15,9 @@ export type SaveFailure =
   | { kind: "failed"; requestId?: string };
 export type SaveOutcome = { kind: "saved" } | SaveFailure;
 export type DeleteOutcome =
-  { kind: "deleted" } | { kind: "failed"; requestId?: string };
+  // No undo when it had already gone.
+  | { kind: "deleted"; undo?: components["schemas"]["Undo"] }
+  | { kind: "failed"; requestId?: string };
 
 export async function listCategories() {
   const { data, error, response } = await api.GET("/categories");
@@ -70,13 +72,12 @@ export async function changeCategory(
 
 export async function deleteCategory(id: string): Promise<DeleteOutcome> {
   try {
-    const { error, response } = await api.DELETE("/categories/{id}", {
+    const { data, error, response } = await api.DELETE("/categories/{id}", {
       params: { path: { id } },
     });
+    if (response.ok) return { kind: "deleted", undo: data?.undo };
     // Not found means it is already gone, which is what was asked for.
-    if (response.ok || asProblem(error).code === "NOT_FOUND") {
-      return { kind: "deleted" };
-    }
+    if (asProblem(error).code === "NOT_FOUND") return { kind: "deleted" };
     return { kind: "failed", requestId: requestIdOf(error, response) };
   } catch {
     return { kind: "failed" };
