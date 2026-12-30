@@ -209,7 +209,7 @@ test("1: today's lecture appears once on each page", async ({
 });
 
 async function addEvent(page: Page, title: string, date: string) {
-  await page.getByRole("link", { name: "Add event" }).click();
+  await page.getByRole("link", { name: "Add", exact: true }).click();
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Start date").fill(date);
   await page.getByLabel("Start time").fill("10:00");

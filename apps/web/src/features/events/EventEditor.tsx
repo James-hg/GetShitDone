@@ -7,12 +7,14 @@ import { mondayOf } from "@/features/dates/dates";
 import styles from "@/features/forms/forms.module.css";
 import { GeneralFailure, StartingUp } from "@/features/forms/messages";
 import { useSubmitOnce } from "@/features/forms/useSubmitOnce";
+import { KIND_NOUNS } from "@/features/kinds/kinds";
 import { OCCURRENCES_KEY } from "@/features/occurrences/occurrences";
 import { zoneChoices } from "@/features/preferences/preferences";
 import { useOfferUndo } from "@/features/undo/OfferUndo";
-import { EventFields, missingTimes } from "./EventFields";
+import { EventFields, missingWhen, placedErrors } from "./EventFields";
 import {
   changeItem,
+  dayOf,
   deleteItem,
   type FieldErrors,
   getItem,
@@ -24,6 +26,7 @@ import {
   changeOf,
   differingParts,
   editedParts,
+  keptParts,
   PART_NAMES,
   type Part,
   partWords,
@@ -40,13 +43,16 @@ type Notice =
 
 export function EventEditor({
   latest,
+  zone,
   categories,
   readCategories,
   from,
   week,
 }: {
-  // The event as last read, or null if reading found it gone.
+  // The item as last read, or null if reading found it gone.
   latest: Item | null;
+  // For an item that has no zone of its own.
+  zone: string;
   categories: Category[];
   readCategories: () => void;
   // Where it was opened from, to go back to.
@@ -54,9 +60,11 @@ export function EventEditor({
   week: string | null;
 }) {
   const [opened] = useState(latest!);
+  const [fallback] = useState(zone);
+  const filled = (item: Item) => valuesOf(item, fallback);
   // The version that the fields were filled from, which a save is made from.
   const [base, setBase] = useState(opened);
-  const [values, setValues] = useState<Values>(() => valuesOf(opened));
+  const [values, setValues] = useState<Values>(() => filled(opened));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState<Notice | null>(null);
   // The parts sent from "base" without an answer. The server may hold what was
@@ -73,21 +81,23 @@ export function EventEditor({
   const deleteRef = useRef<HTMLButtonElement>(null);
   const onScreen = useRef(true);
 
-  // What the person has changed since the version the fields were filled from.
-  const myParts = () => editedParts(valuesOf(base), values, unanswered);
-  const untouched = myParts().length === 0;
+  // Nothing differs from the version the fields were filled from.
+  const untouched = editedParts(filled(base), values, unanswered).length === 0;
+  // What to keep of the person's over another version.
+  const mineOver = (saved: Item) =>
+    keptParts(filled(base), values, filled(saved), unanswered);
 
   // A newer version is read only after an Undo. Fields that have been edited are
   // left alone: saving them will show what differs.
   if (latest && latest.version > base.version && untouched && !sending) {
-    startFrom(latest, valuesOf(latest));
+    startFrom(latest, filled(latest));
   }
 
   // Fills the fields from another version. What was sent from the one before
   // no longer matters.
-  function startFrom(item: Item, filled: Values) {
+  function startFrom(item: Item, next: Values) {
     setBase(item);
-    setValues(filled);
+    setValues(next);
     setUnanswered([]);
   }
 
@@ -112,8 +122,8 @@ export function EventEditor({
 
   // Back to where it was opened from, or to its new week if it has moved.
   function leave(item: Item) {
-    const before = mondayOf(opened.startLocal.slice(0, 10));
-    const after = mondayOf(item.startLocal.slice(0, 10));
+    const before = mondayOf(dayOf(opened));
+    const after = mondayOf(dayOf(item));
     // In place of this page, so that Back does not return to it.
     router.replace(
       returnHref(from, after === before ? (week ?? after) : after),
@@ -145,14 +155,14 @@ export function EventEditor({
 
   // Sends what differs from "from_", from that version, and whatever was sent
   // from it without an answer.
-  function save(from_: Item, filled: Values, unsure: Part[]) {
+  function save(from_: Item, typed: Values, unsure: Part[]) {
     if (busy()) return;
-    const missing = missingTimes(filled);
+    const missing = missingWhen(typed);
     setErrors(missing);
     setNotice(null);
     if (Object.keys(missing).length > 0) return;
 
-    const parts = editedParts(valuesOf(from_), filled, unsure);
+    const parts = editedParts(filled(from_), typed, unsure);
     if (parts.length === 0) return leave(from_);
 
     setDoing("save");
@@ -160,7 +170,7 @@ export function EventEditor({
       const outcome = await changeItem(
         from_.id,
         from_.version,
-        changeOf(filled, parts),
+        changeOf(typed, parts),
       );
       if (outcome.kind === "saved") {
         const { item, undo } = outcome;
@@ -172,15 +182,20 @@ export function EventEditor({
         } else await finishSave(item);
         return false;
       }
-      if (outcome.kind === "invalidFields") setErrors(outcome.fieldErrors);
-      else if (outcome.kind === "notFound") setNotice({ kind: "deleted" });
+      if (outcome.kind === "invalidFields") {
+        const placed = placedErrors(outcome.fieldErrors, typed);
+        setErrors(placed);
+        if (Object.keys(placed).length === 0) {
+          setNotice({ kind: "failed", requestId: outcome.requestId });
+        }
+      } else if (outcome.kind === "notFound") setNotice({ kind: "deleted" });
       else if (outcome.kind === "changedSince") {
         const saved = await current();
         if (saved === undefined) setNotice({ kind: "failed" });
         else if (saved === null) setNotice({ kind: "deleted" });
         else if (
           // Already as the person wanted it.
-          differingParts(valuesOf(saved), filled).every(
+          differingParts(filled(saved), typed).every(
             (part) => !parts.includes(part),
           )
         ) {
@@ -223,7 +238,7 @@ export function EventEditor({
 
   // My fields on top of how it is now, sent from that version.
   function saveMine(saved: Item) {
-    const merged = withParts(valuesOf(saved), values, myParts());
+    const merged = withParts(filled(saved), values, mineOver(saved));
     startFrom(saved, merged);
     saveRef.current?.focus();
     save(saved, merged, []);
@@ -231,7 +246,7 @@ export function EventEditor({
 
   function takeSaved(saved: Item) {
     if (busy()) return;
-    startFrom(saved, valuesOf(saved));
+    startFrom(saved, filled(saved));
     setErrors({});
     setNotice(null);
     document.getElementById("title")?.focus();
@@ -239,7 +254,7 @@ export function EventEditor({
 
   function keep(saved: Item) {
     if (busy()) return;
-    if (untouched) startFrom(saved, valuesOf(saved));
+    if (untouched) startFrom(saved, filled(saved));
     setNotice(null);
     deleteRef.current?.focus();
   }
@@ -249,8 +264,9 @@ export function EventEditor({
     save(base, values, unanswered);
   }
 
-  const zones = zoneChoices(opened.timezone);
+  const zones = zoneChoices(fallback);
   if (!zones.includes(values.timezone)) zones.push(values.timezone);
+  const noun = KIND_NOUNS[base.type];
 
   const line = (of: Values, part: Part) => (
     <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
@@ -261,12 +277,12 @@ export function EventEditor({
   // Where the fields that the person changed are not what is now saved, and
   // what else has changed since they opened it.
   function difference(saved: Item) {
-    const now = valuesOf(saved);
-    const mine = myParts();
+    const now = filled(saved);
+    const mine = mineOver(saved);
     const theirs = differingParts(now, values).filter((part) =>
       mine.includes(part),
     );
-    const others = differingParts(valuesOf(base), now).filter(
+    const others = differingParts(filled(base), now).filter(
       (part) => !mine.includes(part),
     );
     return (
@@ -299,10 +315,10 @@ export function EventEditor({
   }
 
   function changed(saved: Item, during: "save" | "delete") {
-    const now = valuesOf(saved);
+    const now = filled(saved);
     return (
       <>
-        <p id="changed">This event has changed since you opened it.</p>
+        <p id="changed">This {noun} has changed since you opened it.</p>
         {during === "save" ? (
           <>
             {difference(saved)}
@@ -364,7 +380,7 @@ export function EventEditor({
       )}
       {notice?.kind === "deleted" && (
         <div ref={noticeRef} tabIndex={-1}>
-          <p role="alert">This event was deleted.</p>
+          <p role="alert">This {noun} was deleted.</p>
           <Link href={returnHref(from, week)}>
             Back to {from === "calendar" ? "Calendar" : "Today"}
           </Link>

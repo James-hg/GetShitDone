@@ -10,13 +10,18 @@ import {
 } from "@/features/categories/categories";
 import { readWeek } from "@/features/dates/dates";
 import { LoadFailure } from "@/features/forms/LoadFailure";
+import { KIND_NOUNS } from "@/features/kinds/kinds";
+import {
+  getPreferences,
+  PREFERENCES_KEY,
+} from "@/features/preferences/preferences";
 import { EventEditor } from "./EventEditor";
 import { getItem, ITEM_KEY } from "./events";
 import { originOf, returnHref } from "./pages";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// One event, ready to edit.
+// One item, ready to edit.
 export function EventPage() {
   const { id } = useParams<{ id: string }>();
   const address = useSearchParams();
@@ -34,9 +39,17 @@ export function EventPage() {
     queryKey: CATEGORIES_KEY,
     queryFn: listCategories,
   });
+  // An all-day item has no zone. The account's is offered if it gets times.
+  const needsZone = item.data?.timezone === null;
+  const preferences = useQuery({
+    queryKey: PREFERENCES_KEY,
+    queryFn: getPreferences,
+    enabled: needsZone,
+  });
+  const zone = item.data?.timezone ?? preferences.data?.timezone;
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Read since the page opened: an older copy could offer old values to edit.
-  const fresh = [item, categories].every(
+  const fresh = [item, categories, ...(needsZone ? [preferences] : [])].every(
     (query) => query.isSuccess && query.isFetchedAfterMount,
   );
   const [opened, setOpened] = useState(false);
@@ -44,19 +57,28 @@ export function EventPage() {
 
   const missing =
     !valid || (!opened && item.isFetchedAfterMount && item.data === null);
-  const failed = item.isError ? item : categories;
+  const failed = item.isError
+    ? item
+    : categories.isError
+      ? categories
+      : preferences;
 
   // The button disappears while the next try is out, so focus moves first.
   function retry() {
     headingRef.current?.focus();
     if (item.isError) item.refetch();
     if (categories.isError) categories.refetch();
+    if (preferences.isError) preferences.refetch();
   }
 
   return (
     <>
       <h1 ref={headingRef} tabIndex={-1}>
-        {missing ? "Event not found" : "Edit event"}
+        {missing
+          ? "Event not found"
+          : opened && item.data
+            ? `Edit ${KIND_NOUNS[item.data.type]}`
+            : "Edit"}
       </h1>
       {missing ? (
         <>
@@ -72,6 +94,7 @@ export function EventPage() {
           // A new one for each event.
           key={id}
           latest={item.data!}
+          zone={zone!}
           categories={categories.data}
           readCategories={() => categories.refetch()}
           from={from}

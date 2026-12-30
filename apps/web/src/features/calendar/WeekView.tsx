@@ -10,18 +10,24 @@ import styles from "./WeekView.module.css";
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const OPENS_AT = 8 * 60;
 
-// The part of an event that falls on one day, in minutes after midnight.
-function spanOn(event: Shown, date: string) {
+type Timed = Extract<Shown, { allDay: false }>;
+
+// The part of an occurrence that falls on one day, in minutes after midnight. A
+// reminder has no length: it is drawn as short as a box can be.
+function spanOn(event: Timed, date: string) {
   const start = read(event.startAt);
+  const from = start.date === date ? minutesOf(start.time) : 0;
+  if (!event.endAt) return { start: from, end: from };
   const end = read(event.endAt);
   return {
-    start: start.date === date ? minutesOf(start.time) : 0,
+    start: from,
     end: end.date === date ? minutesOf(end.time) : DAY_MINUTES,
   };
 }
 
-// Seven labelled lists. On a narrow window they follow one another, and on a
-// wide one they stand side by side against the hours, each event at its time.
+// Labelled lists for each day given. On a narrow window they follow one another,
+// and on a wide one they stand side by side against the hours, each item at its
+// time, under a row for those that are all day.
 export function WeekView({
   days,
   today,
@@ -33,20 +39,23 @@ export function WeekView({
 }) {
   const columns = days.map((date) => {
     const shown = events.filter((event) => isOn(event, date));
-    const spans = shown.map((event) => spanOn(event, date));
-    const places = placeEvents(spans);
+    const timed = shown.filter((event) => !event.allDay);
+    const places = placeEvents(timed.map((event) => spanOn(event, date)));
     return {
       date,
-      slots: shown.map((event, index) => ({ event, place: places[index]! })),
+      allDay: shown.filter((event) => event.allDay),
+      slots: timed.map((event, index) => ({ event, place: places[index]! })),
     };
   });
-  // 08:00, or earlier for an event that starts earlier on one of these days.
-  // What runs on past midnight from the day before does not count, so that one
-  // night shift does not push every morning out of view.
+  // How many the fullest all-day row has, which sets how tall the row is.
+  const most = Math.max(0, ...columns.map(({ allDay }) => allDay.length));
+  // 08:00, or earlier for what starts earlier on one of these days. What runs
+  // on past midnight from the day before does not count, so that one night shift
+  // does not push every morning out of view. Nor does what is all day.
   const opensAt = Math.min(
     OPENS_AT,
     ...events
-      .map((event) => read(event.startAt))
+      .flatMap((event) => (event.allDay ? [] : [read(event.startAt)]))
       .filter(({ date }) => days.includes(date))
       .map(({ time }) => minutesOf(time)),
   );
@@ -59,13 +68,26 @@ export function WeekView({
     if (scrolledTo.current !== null && box.scrollTop !== scrolledTo.current) {
       return;
     }
-    const day = box.querySelector<HTMLElement>("ul")!;
+    const day = box.querySelector<HTMLElement>("[data-hours]")!;
     box.scrollTop = (opensAt / 60) * (day.offsetHeight / 24);
     scrolledTo.current = box.scrollTop;
   }, [opensAt]);
 
+  const card = (event: Shown, date: string) => (
+    <EventCard
+      event={event}
+      date={date}
+      href={eventHref(event.itemId, "calendar", days[0])}
+    />
+  );
+  const keyOf = (event: Shown) => `${event.itemId} ${event.occurrenceKey}`;
+
   return (
-    <div ref={scroller} className={styles.scroller}>
+    <div
+      ref={scroller}
+      className={styles.scroller}
+      style={{ "--days": days.length, "--most": most } as CSSProperties}
+    >
       <div className={styles.week}>
         <div aria-hidden="true">
           {/* Level with the day names, to hide the hours scrolled past. */}
@@ -81,16 +103,29 @@ export function WeekView({
             ))}
           </div>
         </div>
-        {columns.map(({ date, slots }) => (
+        {columns.map(({ date, allDay, slots }) => (
           <div key={date} className={styles.day}>
-            <h3 aria-current={date === today ? "date" : undefined}>
-              {shortDayName(date)}
-            </h3>
-            {/* The role is for Safari, which forgets it without markers. */}
-            <ul role="list" aria-label={dayName(date)}>
+            <div className={styles.head}>
+              <h3 aria-current={date === today ? "date" : undefined}>
+                {shortDayName(date)}
+              </h3>
+              {/* The role is for Safari, which forgets it without markers. */}
+              {allDay.length > 0 && (
+                <ul
+                  role="list"
+                  aria-label={`All day, ${dayName(date)}`}
+                  className={styles.allDay}
+                >
+                  {allDay.map((event) => (
+                    <li key={keyOf(event)}>{card(event, date)}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <ul role="list" aria-label={dayName(date)} data-hours>
               {slots.map(({ event, place }) => (
                 <li
-                  key={`${event.itemId} ${event.occurrenceKey}`}
+                  key={keyOf(event)}
                   className={styles.slot}
                   style={
                     {
@@ -101,14 +136,12 @@ export function WeekView({
                     } as CSSProperties
                   }
                 >
-                  <EventCard
-                    event={event}
-                    date={date}
-                    href={eventHref(event.itemId, "calendar", days[0])}
-                  />
+                  {card(event, date)}
                 </li>
               ))}
-              {slots.length === 0 && <li className={styles.none}>No events</li>}
+              {slots.length === 0 && allDay.length === 0 && (
+                <li className={styles.none}>No events</li>
+              )}
             </ul>
           </div>
         ))}

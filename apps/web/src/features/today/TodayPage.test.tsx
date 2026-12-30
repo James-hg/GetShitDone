@@ -88,7 +88,7 @@ test("shows the date and asks for that one day", async () => {
 test("offers to add an event, saying only which page it was", () => {
   open();
 
-  const link = screen.getByRole("link", { name: "Add event" });
+  const link = screen.getByRole("link", { name: "Add" });
   expect(link.getAttribute("href")).toBe("/events/new?from=today");
 });
 

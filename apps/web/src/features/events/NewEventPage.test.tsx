@@ -358,7 +358,9 @@ test("treats a refused field it does not show as a general failure", async () =>
     json(422, {
       code: "INVALID_FIELDS",
       requestId: "req-5",
-      fieldErrors: [{ field: "type", code: "UNKNOWN", message: "No" }],
+      fieldErrors: [
+        { field: "countsTowardWorkload", code: "UNKNOWN", message: "No" },
+      ],
     });
   await open();
   await fill();

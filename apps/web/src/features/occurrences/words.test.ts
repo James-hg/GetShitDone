@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
 import type { Occurrence } from "./occurrences";
-import { isOn, timesOf } from "./words";
+import { allDayFirst, isOn, timesOf } from "./words";
 
 // As the server writes it for a device in the same zone as the event, unless
 // "local" says what the event's own clock read.
@@ -9,7 +9,7 @@ function occurrence(
   start: string,
   end: string,
   local?: { start: string; end: string; zone: string },
-): Occurrence {
+): Extract<Occurrence, { allDay: false }> {
   return {
     itemId: "1",
     occurrenceKey: "once",
@@ -99,5 +99,85 @@ describe("what it says about its times", () => {
     });
 
     expect(timesOf(one)).toBe("09:00–11:00");
+  });
+});
+
+// Dates only: no readings, and no zone.
+function wholeDays(startDate: string, endDate: string): Occurrence {
+  return {
+    ...occurrence("2027-01-04T09:00", "2027-01-04T11:00"),
+    allDay: true,
+    startDate,
+    endDate,
+    startAt: null,
+    endAt: null,
+    startLocal: null,
+    endLocal: null,
+    timezone: null,
+  };
+}
+
+// One time, and no end.
+function reminder(start: string, local?: { start: string; zone: string }) {
+  return {
+    ...occurrence(start, start),
+    type: "REMINDER" as const,
+    allDay: false as const,
+    endAt: null,
+    endLocal: null,
+    startLocal: local?.start ?? start,
+    timezone: local?.zone ?? "America/Toronto",
+  };
+}
+
+describe("an all-day item", () => {
+  const days = ["04", "05", "06", "07"].map((day) => `2027-01-${day}`);
+
+  test("is on each day up to the one before its end date", () => {
+    const one = wholeDays("2027-01-05", "2027-01-07");
+
+    expect(days.filter((date) => isOn(one, date))).toEqual([
+      "2027-01-05",
+      "2027-01-06",
+    ]);
+  });
+
+  test("names its first and last day, or neither for one day", () => {
+    expect(timesOf(wholeDays("2027-01-05", "2027-01-08"))).toBe(
+      "All day, Tue 5 Jan to Thu 7 Jan",
+    );
+    expect(timesOf(wholeDays("2027-01-05", "2027-01-06"))).toBe("All day");
+  });
+
+  test("comes before the rest, which keep their order", () => {
+    const early = occurrence("2027-01-04T01:00", "2027-01-04T02:00");
+    const late = occurrence("2027-01-04T09:00", "2027-01-04T11:00");
+    const whole = wholeDays("2027-01-04", "2027-01-05");
+
+    expect(allDayFirst([early, late, whole])).toEqual([whole, early, late]);
+  });
+});
+
+describe("a reminder at a time", () => {
+  test("is on its own day only, and says one time", () => {
+    const one = reminder("2027-01-04T23:45");
+
+    expect(isOn(one, "2027-01-04")).toBe(true);
+    expect(isOn(one, "2027-01-05")).toBe(false);
+    expect(timesOf(one)).toBe("23:45");
+  });
+
+  test("adds its own time, with the date when that differs", () => {
+    const same = reminder("2027-01-04T11:00", {
+      start: "2027-01-04T09:00",
+      zone: "America/Vancouver",
+    });
+    const before = reminder("2027-01-05T01:00", {
+      start: "2027-01-04T22:00",
+      zone: "America/Vancouver",
+    });
+
+    expect(timesOf(same)).toBe("11:00 (09:00 America/Vancouver)");
+    expect(timesOf(before)).toBe("01:00 (Mon 4 Jan 22:00 America/Vancouver)");
   });
 });

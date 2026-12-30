@@ -9,11 +9,13 @@ import { useSubmitOnce } from "@/features/forms/useSubmitOnce";
 import { OCCURRENCES_KEY } from "@/features/occurrences/occurrences";
 import { zoneChoices } from "@/features/preferences/preferences";
 import { mondayOf, startingTimes } from "@/features/dates/dates";
-import { EventFields, missingTimes } from "./EventFields";
+import { KIND_NOUNS } from "@/features/kinds/kinds";
+import { EventFields, missingWhen, placedErrors } from "./EventFields";
 import { createEvent, type FieldErrors } from "./events";
 import { originOf, returnHref } from "./pages";
 import { rememberSaved } from "./SavedNotice";
-import { joined, type Values } from "./values";
+import type { Values } from "./values";
+import { isAllDay, lastDayOf, spanOf, whenOf } from "./when";
 
 type Failure =
   // The week to look in for the earlier version, if it is known.
@@ -29,15 +31,25 @@ export function EventForm({
 }) {
   const address = useSearchParams();
   const from = originOf(address.get("from"));
-  const [values, setValues] = useState<Values>(() => ({
-    title: "",
-    ...startingTimes(new Date(), address.get("date")),
-    length: 60,
-    timezone: zone,
-    categoryId: "",
-    location: "",
-    description: "",
-  }));
+  const [values, setValues] = useState<Values>(() => {
+    const { start, end } = startingTimes(new Date(), address.get("date"));
+    const lastDay = lastDayOf(start, end);
+    return {
+      type: "EVENT",
+      title: "",
+      allDay: false,
+      start,
+      end,
+      length: 60,
+      timezone: zone,
+      firstDay: start.date,
+      lastDay,
+      days: spanOf(start.date, lastDay),
+      categoryId: "",
+      location: "",
+      description: "",
+    };
+  });
   // One for this form, sent with every attempt, so that it is saved only once.
   const [key] = useState(() => crypto.randomUUID());
   // The week of the first attempt that got no answer.
@@ -68,18 +80,17 @@ export function EventForm({
     event.preventDefault();
     if (busy()) return;
 
-    const { start, end, location, description } = values;
-    const missing = missingTimes(values);
+    const { location, description } = values;
+    const missing = missingWhen(values);
     setErrors(missing);
     setFailure(null);
     if (Object.keys(missing).length > 0) return;
 
+    const day = isAllDay(values) ? values.firstDay : values.start.date;
     const body = {
-      type: "EVENT" as const,
+      type: values.type,
       title: values.title,
-      timezone: values.timezone,
-      startLocal: joined(start),
-      endLocal: joined(end),
+      ...whenOf(values),
       categoryId: values.categoryId || null,
       ...(location && { location }),
       ...(description && { description }),
@@ -93,17 +104,22 @@ export function EventForm({
         if (onScreen.current) {
           rememberSaved(queryClient, from, outcome.title);
           // In place of the form, so that Back does not return to it.
-          router.replace(returnHref(from, mondayOf(start.date)));
+          router.replace(returnHref(from, mondayOf(day)));
         }
         return false;
       }
-      if (outcome.kind === "invalidFields") setErrors(outcome.fieldErrors);
-      else if (outcome.kind === "alreadySaved") {
+      if (outcome.kind === "invalidFields") {
+        const placed = placedErrors(outcome.fieldErrors, values);
+        setErrors(placed);
+        if (Object.keys(placed).length === 0) {
+          setFailure({ kind: "failed", requestId: outcome.requestId });
+        }
+      } else if (outcome.kind === "alreadySaved") {
         await queryClient.invalidateQueries({ queryKey: OCCURRENCES_KEY });
         setFailure({ kind: "alreadySaved", week: unansweredWeek.current });
       } else {
         if (outcome.kind === "noAnswer") {
-          unansweredWeek.current ??= mondayOf(start.date);
+          unansweredWeek.current ??= mondayOf(day);
         }
         setFailure({ kind: "failed", requestId: outcome.requestId });
       }
@@ -129,7 +145,8 @@ export function EventForm({
 
       {failure?.kind === "alreadySaved" && (
         <p role="alert">
-          An earlier version of this event was already saved.{" "}
+          An earlier version of this {KIND_NOUNS[values.type]} was already
+          saved.{" "}
           <Link href={returnHref("calendar", failure.week)}>
             See it in Calendar
           </Link>

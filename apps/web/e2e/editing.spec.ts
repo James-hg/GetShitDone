@@ -1102,7 +1102,7 @@ test("17: Add event takes a description and a location", async ({
   request,
 }) => {
   await start(page);
-  await page.getByRole("link", { name: "Add event" }).click();
+  await page.getByRole("link", { name: "Add", exact: true }).click();
   await field(page, "Title").fill(TITLE);
   await field(page, "Start time").fill("09:00");
   await field(page, "Location").fill("Room <12>");

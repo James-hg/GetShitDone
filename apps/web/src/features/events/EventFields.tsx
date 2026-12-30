@@ -1,12 +1,20 @@
-// The fields of an event, shared by the form that adds one and the page that
+// The fields of an item, shared by the form that adds one and the page that
 // changes one.
 import type { Dispatch, SetStateAction } from "react";
 import type { Category } from "@/features/categories/categories";
-import { addMinutes, type DateAndTime } from "@/features/dates/dates";
+import type { DateAndTime } from "@/features/dates/dates";
 import styles from "@/features/forms/forms.module.css";
 import { type Field, TextField } from "@/features/forms/TextField";
-import type { FieldError, FieldErrors } from "./events";
-import { lengthOf, type Values } from "./values";
+import {
+  canBeAllDay,
+  type Kind,
+  KIND_MEANINGS,
+  KIND_NAMES,
+  KINDS,
+} from "@/features/kinds/kinds";
+import type { FieldError, FieldErrors, FieldName } from "./events";
+import type { Values } from "./values";
+import { changeDays, changeTimes, isAllDay, settle, switched } from "./when";
 
 // What is typed here is private: the browser should not keep it to suggest
 // later.
@@ -28,38 +36,74 @@ const LOCATION: Field<"location"> = {
 
 type Side = "start" | "end";
 
-function changeTimes(values: Values, side: Side, value: DateAndTime): Values {
-  if (side === "start") {
-    const end =
-      values.length === null ? null : addMinutes(value, values.length);
-    return { ...values, start: value, end: end ?? values.end };
+// The fields on screen for these values, which a message can sit beside.
+function shownFields(values: Values): FieldName[] {
+  const fields: FieldName[] = [
+    "type",
+    "title",
+    "categoryId",
+    "location",
+    "description",
+  ];
+  if (canBeAllDay(values.type)) fields.push("allDay");
+  if (isAllDay(values)) {
+    fields.push("startDate");
+    if (values.type !== "REMINDER") fields.push("endDate");
+  } else {
+    fields.push("startLocal", "timezone");
+    if (values.type !== "REMINDER") fields.push("endLocal");
   }
-  return { ...values, end: value, length: lengthOf(values.start, value) };
+  return fields;
 }
 
-// Moving the start can put it back before an end that was left behind. That
-// length counts only once the field is left: a half typed year is not one.
-function settle(values: Values): Values {
-  return values.length === null
-    ? { ...values, length: lengthOf(values.start, values.end) }
-    : values;
+const only = (errors: FieldErrors, fields: FieldName[]): FieldErrors =>
+  Object.fromEntries(
+    Object.entries(errors).filter(([name]) =>
+      fields.includes(name as FieldName),
+    ),
+  );
+
+// The server's messages, each beside a field that is on screen. Empty if none
+// of them can be shown.
+export function placedErrors(errors: FieldErrors, values: Values): FieldErrors {
+  const placed = { ...errors };
+  // A reminder's one day is also where it ends.
+  if (isAllDay(values) && values.type === "REMINDER") {
+    placed.startDate ??= placed.endDate;
+  }
+  // A kind that has no "All day" to say it beside.
+  if (!canBeAllDay(values.type)) placed.type ??= placed.allDay;
+  return only(placed, shownFields(values));
 }
 
 const emptyParts = (value: DateAndTime) =>
   (["date", "time"] as const).filter((part) => !value[part]);
 
 // Without these there is no request to make. The server owns the rest.
-export function missingTimes({ start, end }: Values): FieldErrors {
+export function missingWhen(values: Values): FieldErrors {
   const missing: FieldErrors = {};
-  const startEmpty = emptyParts(start);
+  if (isAllDay(values)) {
+    const one = values.type === "REMINDER";
+    if (!values.firstDay) {
+      missing.startDate = {
+        messages: [one ? "Enter a date" : "Enter the first day"],
+      };
+    }
+    if (!one && !values.lastDay) {
+      missing.endDate = { messages: ["Enter the last day"] };
+    }
+    return missing;
+  }
+  const one = values.type === "REMINDER";
+  const startEmpty = emptyParts(values.start);
   if (startEmpty.length > 0) {
     missing.startLocal = {
-      messages: ["Enter a start date and time"],
+      messages: [one ? "Enter a date and time" : "Enter a start date and time"],
       parts: startEmpty,
     };
   }
-  const endEmpty = emptyParts(end);
-  if (endEmpty.length > 0) {
+  const endEmpty = emptyParts(values.end);
+  if (!one && endEmpty.length > 0) {
     missing.endLocal = {
       messages: ["Enter an end date and time"],
       parts: endEmpty,
@@ -83,10 +127,24 @@ export function EventFields({
   zones: string[];
   categories: Category[];
 }) {
+  const allDay = isAllDay(values);
+  const reminder = values.type === "REMINDER";
   const set = (name: "title" | "location" | "timezone" | "categoryId") => {
     return (value: string) =>
       setValues((current) => ({ ...current, [name]: value }));
   };
+
+  // Messages go with the fields that are no longer there.
+  function switchTo(change: Partial<Pick<Values, "type" | "allDay">>) {
+    const next = switched(values, change);
+    setValues(next);
+    setErrors((current) => {
+      const shown = only(current, shownFields(next));
+      // What was wrong with the kind was about the one that was chosen.
+      if (change.type) delete shown.type;
+      return shown;
+    });
+  }
 
   // The button goes with the message, so focus moves to what it filled in.
   function applySuggestion(side: Side, suggestion: string) {
@@ -100,22 +158,22 @@ export function EventFields({
     });
   }
 
-  function timeFields(side: Side, label: string, error?: FieldError) {
+  function timeFields(
+    side: Side,
+    names: { date: string; time: string },
+    error?: FieldError,
+  ) {
     const value = values[side];
     const errorId = `${side}-error`;
-    const inputs = [
-      { part: "date" as const, name: `${label} date` },
-      { part: "time" as const, name: `${label} time` },
-    ];
     const suggestion = error?.suggestion;
     return (
       <div className={styles.field}>
-        {inputs.map(({ part, name }) => {
+        {(["date", "time"] as const).map((part) => {
           // The API refuses both together. Only an empty one is wrong alone.
           const invalid = error && (error.parts?.includes(part) ?? true);
           return (
             <div key={part} className={styles.field}>
-              <label htmlFor={`${side}-${part}`}>{name}</label>
+              <label htmlFor={`${side}-${part}`}>{names[part]}</label>
               <input
                 id={`${side}-${part}`}
                 type={part}
@@ -143,12 +201,36 @@ export function EventFields({
             type="button"
             onClick={() => applySuggestion(side, suggestion)}
           >
-            {label} at{" "}
+            {side === "end" ? "End" : reminder ? "Set" : "Start"} at{" "}
             {suggestion.startsWith(`${value.date}T`)
               ? suggestion.slice(value.date.length + 1)
               : suggestion.replace("T", " ")}
           </button>
         )}
+      </div>
+    );
+  }
+
+  function dayField(side: "first" | "last", label: string) {
+    const name = side === "first" ? "startDate" : "endDate";
+    const error = errors[name];
+    return (
+      <div className={styles.field}>
+        <label htmlFor={name}>{label}</label>
+        <input
+          id={name}
+          type="date"
+          value={side === "first" ? values.firstDay : values.lastDay}
+          required
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${name}-error` : undefined}
+          onBlur={() => setValues(settle)}
+          onChange={(event) => {
+            const date = event.target.value;
+            setValues((current) => changeDays(current, side, date));
+          }}
+        />
+        {error && <span id={`${name}-error`}>{error.messages.join(". ")}</span>}
       </div>
     );
   }
@@ -164,35 +246,98 @@ export function EventFields({
     };
   }
 
-  const errorOf = (name: "timezone" | "categoryId" | "description") =>
+  const errorOf = (
+    name: "type" | "allDay" | "timezone" | "categoryId" | "description",
+  ) =>
     errors[name] && (
       <span id={`${name}-error`}>{errors[name].messages.join(". ")}</span>
     );
 
   return (
     <>
+      <div className={styles.field}>
+        <label htmlFor="type">Kind</label>
+        <select
+          id="type"
+          name="type"
+          value={values.type}
+          aria-invalid={errors.type ? true : undefined}
+          aria-describedby={
+            errors.type ? "type-meaning type-error" : "type-meaning"
+          }
+          onChange={(event) => switchTo({ type: event.target.value as Kind })}
+        >
+          {KINDS.map((one) => (
+            <option key={one} value={one}>
+              {KIND_NAMES[one]}
+            </option>
+          ))}
+        </select>
+        <span id="type-meaning">{KIND_MEANINGS[values.type]}</span>
+        {errorOf("type")}
+      </div>
       <TextField
         field={TITLE}
         messages={errors.title?.messages}
         value={values.title}
         onChange={set("title")}
       />
-      {timeFields("start", "Start", errors.startLocal)}
-      {timeFields("end", "End", errors.endLocal)}
-      <div className={styles.field}>
-        <label htmlFor="timezone">Time zone</label>
-        <select
-          {...inputProps("timezone")}
-          onChange={(event) => set("timezone")(event.target.value)}
-        >
-          {zones.map((one) => (
-            <option key={one} value={one}>
-              {one}
-            </option>
-          ))}
-        </select>
-        {errorOf("timezone")}
-      </div>
+      {canBeAllDay(values.type) && (
+        <div className={styles.field}>
+          <label>
+            <input
+              type="checkbox"
+              checked={values.allDay}
+              aria-invalid={errors.allDay ? true : undefined}
+              aria-describedby={errors.allDay ? "allDay-error" : undefined}
+              onChange={(event) => switchTo({ allDay: event.target.checked })}
+            />{" "}
+            All day
+          </label>
+          {errorOf("allDay")}
+        </div>
+      )}
+      {allDay ? (
+        reminder ? (
+          dayField("first", "Date")
+        ) : (
+          <>
+            {dayField("first", "First day")}
+            {dayField("last", "Last day")}
+          </>
+        )
+      ) : reminder ? (
+        timeFields("start", { date: "Date", time: "Time" }, errors.startLocal)
+      ) : (
+        <>
+          {timeFields(
+            "start",
+            { date: "Start date", time: "Start time" },
+            errors.startLocal,
+          )}
+          {timeFields(
+            "end",
+            { date: "End date", time: "End time" },
+            errors.endLocal,
+          )}
+        </>
+      )}
+      {!allDay && (
+        <div className={styles.field}>
+          <label htmlFor="timezone">Time zone</label>
+          <select
+            {...inputProps("timezone")}
+            onChange={(event) => set("timezone")(event.target.value)}
+          >
+            {zones.map((one) => (
+              <option key={one} value={one}>
+                {one}
+              </option>
+            ))}
+          </select>
+          {errorOf("timezone")}
+        </div>
+      )}
       <div className={styles.field}>
         <label htmlFor="categoryId">Category</label>
         <select

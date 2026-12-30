@@ -4,13 +4,20 @@ import { api } from "@/api/client";
 import { RequestFailed, requestIdOf } from "@/api/problem";
 import type { components } from "@/api/schema";
 
-type Any = components["schemas"]["Occurrence"];
-type TimeField = "timezone" | "startLocal" | "endLocal" | "startAt" | "endAt";
-export type Occurrence = Any & { [name in TimeField]: string };
-
-// Stopgap until CAL-09W: what is all-day or has no end is not shown yet.
-const hasTimes = (one: Any): one is Occurrence =>
-  one.startAt !== null && one.endAt !== null;
+// Which fields an occurrence has depends on whether it is all-day, as the
+// contract says. A reminder at a time has no end.
+export type Occurrence = components["schemas"]["Occurrence"] &
+  (
+    | { allDay: true; startDate: string; endDate: string }
+    | {
+        allDay: false;
+        timezone: string;
+        startLocal: string;
+        startAt: string;
+        endLocal: string | null;
+        endAt: string | null;
+      }
+  );
 
 // Every query for what appears in a date range starts with this key, so that a
 // change can mark them all as out of date.
@@ -21,6 +28,6 @@ export async function listOccurrences(from: string, to: string, zone: string) {
   const { data, error, response } = await api.GET("/occurrences", {
     params: { query: { from, to, zone } },
   });
-  if (response.ok && data) return data.filter(hasTimes);
+  if (response.ok && data) return data as Occurrence[];
   throw new RequestFailed(requestIdOf(error, response));
 }
