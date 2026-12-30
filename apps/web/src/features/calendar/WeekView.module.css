@@ -19,6 +19,10 @@
   list-style: none;
 }
 
+.day .allDay {
+  margin-bottom: 0.5rem;
+}
+
 .corner,
 .hours {
   display: none;
@@ -29,17 +33,19 @@
 @media (min-width: 64rem) {
   .scroller {
     --hour: 4rem;
-    --head: 2.5rem;
+    /* The day's name, and under it room for a few all-day items. Any more are
+       scrolled within that room, so that they never crowd out the hours. */
+    --name: 2.5rem;
+    --all-day: min(var(--most) * 3.25rem, 7.5rem);
+    --head: calc(var(--name) + var(--all-day));
     max-height: 70dvh;
     overflow-y: auto;
-    /* So that the day names never cover an event that gets focus. */
-    scroll-padding-top: var(--head);
     border-block: 1px solid;
   }
 
   .week {
     display: grid;
-    grid-template-columns: 3rem repeat(7, minmax(0, 1fr));
+    grid-template-columns: 3rem repeat(var(--days), minmax(0, 1fr));
   }
 
   .corner {
@@ -66,23 +72,64 @@
     right: 0.25rem;
   }
 
-  .day h3 {
+  .head {
     position: sticky;
     top: 0;
     z-index: 2;
+    box-sizing: border-box;
+    height: var(--head);
+    border-bottom: 1px solid;
+    background: Canvas;
+  }
+
+  .day h3 {
     display: flex;
     align-items: center;
     justify-content: center;
-    box-sizing: border-box;
-    height: var(--head);
+    height: var(--name);
     margin: 0;
-    border-bottom: 1px solid;
-    background: Canvas;
     font-size: 0.875rem;
   }
 
-  .day ul {
+  .day .allDay {
+    box-sizing: border-box;
+    height: calc(var(--all-day) - 1px);
+    margin: 0;
+    /* Room for the ring around the item that has focus. */
+    padding: 4px;
+    gap: 2px;
+    overflow-y: auto;
+    border-left: 1px solid;
+    font-size: 0.75rem;
+    line-height: 1.25;
+  }
+
+  /* A scrollbar that stays, where the row holds more than it shows. Otherwise
+     some systems hide it, and nothing says that there is more. */
+  .day .allDay::-webkit-scrollbar {
+    width: 0.5rem;
+  }
+
+  .day .allDay::-webkit-scrollbar-thumb {
+    border-radius: 0.25rem;
+    background: color-mix(in srgb, CanvasText 45%, transparent);
+  }
+
+  /* The title takes one line. The category and place are read out, and shown by
+     the color and on hover. */
+  .allDay li > * > * > :first-child {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .allDay li > * > * > :nth-child(n + 3) {
+    display: none;
+  }
+
+  .day ul[data-hours] {
     display: block;
+    gap: 0;
     position: relative;
     height: calc(24 * var(--hour));
     border-left: 1px solid;
@@ -107,6 +154,12 @@
 
   .slot > * {
     height: 100%;
+    /* So that the shortest box holds two lines: the title, then the time. */
+    padding-block: 0;
+    /* So that the day names never cover an event that gets focus. On the boxes
+       and not the scroller: there it would also scroll the hours away whenever
+       an all-day item, which is above that line, got focus. */
+    scroll-margin-top: var(--head);
     /* Unlike hidden, this lets the words inside stick while the grid scrolls. */
     overflow: clip;
     /* Cut off at the edge, not broken into single letters. */

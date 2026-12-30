@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { dayName } from "@/features/dates/dates";
+import { KIND_NAMES } from "@/features/kinds/kinds";
 import styles from "./occurrences.module.css";
 import { textColorOn } from "./textColor";
 import type { Shown } from "./useOccurrences";
 import { timesOf } from "./words";
 
-// One event, as shown on one date: a link to its own page, read out with its
-// day, times, category and location.
+// One item, as shown on one date: a link to its own page, read out with its
+// kind, day, times, category and location. An event's kind goes without saying.
 export function EventCard({
   event,
   date,
@@ -18,7 +19,15 @@ export function EventCard({
 }) {
   const times = timesOf(event);
   const { category, location } = event;
-  const summary = [event.title, dayName(date), times, category?.name, location]
+  const kind = event.type === "EVENT" ? null : KIND_NAMES[event.type];
+  const summary = [
+    event.title,
+    kind,
+    dayName(date),
+    times,
+    category?.name,
+    location,
+  ]
     .filter(Boolean)
     .join(", ");
   return (
@@ -37,11 +46,12 @@ export function EventCard({
         }
       }
     >
-      {/* Kept together, to stay in view while a tall box scrolls. The times
-          come second: the grid gives every other line only one row. */}
+      {/* Kept together, to stay in view while a tall box scrolls. The kind and
+          times come second, so that a short box still says them: the grid gives
+          every other line only one row. */}
       <span className={styles.words}>
         <strong>{event.title}</strong>
-        <span>{times}</span>
+        <span>{kind ? `${kind} · ${times}` : times}</span>
         {category && <span>{category.name}</span>}
         {location && <span>{location}</span>}
       </span>

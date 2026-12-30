@@ -25,7 +25,8 @@ const heading = (page: Page, name: string) =>
   page.getByRole("heading", { name });
 const navLink = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Main" }).getByRole("link", { name });
-const addLink = (page: Page) => page.getByRole("link", { name: "Add event" });
+const addLink = (page: Page) =>
+  page.getByRole("link", { name: "Add", exact: true });
 const title = (page: Page) => page.getByLabel("Title");
 const startDate = (page: Page) => page.getByLabel("Start date");
 const startTime = (page: Page) => page.getByLabel("Start time");
@@ -99,7 +100,7 @@ for (const { from, to, before } of origins) {
     await signIn(page);
     await openForm(page, from);
     await expect(page).toHaveURL(`/events/new?from=${from.toLowerCase()}`);
-    await expect(page).toHaveTitle("Add event · GetShitDone");
+    await expect(page).toHaveTitle("Add · GetShitDone");
 
     await fillEvent(page);
     await category(page).selectOption({ label: "School" });
@@ -507,7 +508,7 @@ for (const what of ["preferences", "categories"]) {
       await page.unroute(address);
       await page.getByRole("button", { name: "Try again" }).click();
       await expect(save(page)).toBeVisible();
-      await expect(heading(page, "Add event")).toBeFocused();
+      await expect(heading(page, "Add")).toBeFocused();
       await expect(alert(page)).toHaveCount(0);
     });
   }

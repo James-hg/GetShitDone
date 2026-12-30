@@ -40,7 +40,7 @@ export function NewEventPage() {
   return (
     <>
       <h1 ref={headingRef} tabIndex={-1}>
-        Add event
+        Add
       </h1>
       {fresh && preferences.data && categories.data ? (
         <EventForm

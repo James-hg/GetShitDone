@@ -10,6 +10,7 @@ import { LoadFailure } from "@/features/forms/LoadFailure";
 import { EventCard } from "@/features/occurrences/EventCard";
 import styles from "@/features/occurrences/occurrences.module.css";
 import { useOccurrences } from "@/features/occurrences/useOccurrences";
+import { allDayFirst } from "@/features/occurrences/words";
 
 export function TodayPage() {
   const { today, zone } = useDevice();
@@ -47,7 +48,7 @@ export function TodayPage() {
       {events && events.length > 0 && (
         // The role is for Safari, which forgets it on a list without markers.
         <ul role="list" aria-label="Today's events" className={styles.list}>
-          {events.map((event) => (
+          {allDayFirst(events).map((event) => (
             <li key={`${event.itemId} ${event.occurrenceKey}`}>
               <EventCard
                 event={event}

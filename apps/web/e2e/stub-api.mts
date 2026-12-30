@@ -11,9 +11,8 @@ import type { components } from "../src/api/schema";
 
 type Schemas = components["schemas"];
 
-// Stopgap until CAL-09W: only events with times.
-type Times = { timezone: string; startLocal: string; endLocal: string };
-export type Item = Schemas["Item"] & Times;
+export type Item = Schemas["Item"];
+type Kind = Item["type"];
 
 // How each operation answers. A test changes only what it needs.
 export type Behaviour = {
@@ -585,18 +584,145 @@ function timeError(
 const tidy = (text: string | null | undefined) =>
   text?.normalize("NFC").replace(/\r\n?/g, "\n").trim() || null;
 
-// What is wrong with an item as it would be saved.
-function itemErrors(item: {
+const KINDS: Kind[] = ["EVENT", "WORK_BLOCK", "FREE_BLOCK", "REMINDER"];
+
+// The fields that say when, which go together.
+const WHEN = [
+  "allDay",
+  "startDate",
+  "endDate",
+  "timezone",
+  "startLocal",
+  "endLocal",
+] as const;
+type When = Pick<Item, (typeof WHEN)[number]>;
+
+const whenIn = (sent: Schemas["ItemChange"]): When => ({
+  allDay: sent.allDay ?? false,
+  startDate: sent.startDate ?? null,
+  endDate: sent.endDate ?? null,
+  timezone: sent.timezone ?? null,
+  startLocal: sent.startLocal ?? null,
+  endLocal: sent.endLocal ?? null,
+});
+
+// The fields, besides "allDay", that an item of this kind must have. It has
+// none of the others.
+function fieldsOf(kind: Kind, allDay: boolean): (keyof When)[] {
+  if (allDay) return ["startDate", "endDate"];
+  return kind === "REMINDER"
+    ? ["timezone", "startLocal"]
+    : ["timezone", "startLocal", "endLocal"];
+}
+
+const canBeAllDay = (kind: Kind) => kind === "EVENT" || kind === "REMINDER";
+
+const dayAfter = (date: string) =>
+  new Date(asUtc(`${date}T00:00`) + 24 * HOUR).toISOString().slice(0, 10);
+
+function dateError(
+  field: "startDate" | "endDate",
+  date: string,
+): Schemas["FieldError"] | undefined {
+  if (!isReading(`${date}T00:00`)) {
+    return { field, code: "INVALID_FORMAT", message: "Enter a date" };
+  }
+  if (date < "2000" || date >= "2101") {
+    return {
+      field,
+      code: "OUT_OF_RANGE",
+      message: "Use a year from 2000 to 2100",
+    };
+  }
+}
+
+function whenErrors(kind: Kind, when: When): Schemas["FieldError"][] {
+  const errors: Schemas["FieldError"][] = [];
+  const notAllowed = (field: string) =>
+    errors.push({
+      field,
+      code: "NOT_ALLOWED",
+      message: "This kind does not have it",
+    });
+  if (when.allDay && !canBeAllDay(kind)) notAllowed("allDay");
+  const needed = fieldsOf(kind, when.allDay && canBeAllDay(kind));
+  for (const field of WHEN) {
+    if (field === "allDay") continue;
+    if (!needed.includes(field)) {
+      if (when[field] !== null) notAllowed(field);
+    } else if (when[field] === null) {
+      errors.push({ field, code: "REQUIRED", message: "Required" });
+    }
+  }
+  if (errors.length > 0) return errors;
+
+  if (when.allDay) {
+    const start = dateError("startDate", when.startDate!);
+    const end = dateError("endDate", when.endDate!);
+    if (start) errors.push(start);
+    if (end) errors.push(end);
+    else if (!start && when.endDate! <= when.startDate!) {
+      errors.push({
+        field: "endDate",
+        code: "NOT_AFTER_START",
+        message: "Choose a last day that is not before the first",
+      });
+    } else if (
+      !start &&
+      kind === "REMINDER" &&
+      when.endDate !== dayAfter(when.startDate!)
+    ) {
+      errors.push({
+        field: "endDate",
+        code: "OUT_OF_RANGE",
+        message: "A reminder is one day",
+      });
+    }
+    return errors;
+  }
+
+  const zone = isZone(when.timezone!) ? when.timezone! : undefined;
+  if (!zone) {
+    errors.push({
+      field: "timezone",
+      code: "INVALID_FORMAT",
+      message: "Choose a time zone from the list",
+    });
+  }
+  const start = timeError("startLocal", when.startLocal!, zone);
+  if (start) errors.push(start);
+  if (when.endLocal === null) return errors;
+  const end = timeError("endLocal", when.endLocal, zone);
+  if (end) errors.push(end);
+  else if (!start && when.endLocal <= when.startLocal!) {
+    errors.push({
+      field: "endLocal",
+      code: "NOT_AFTER_START",
+      message: "Choose an end after the start",
+    });
+  }
+  return errors;
+}
+
+// Whether an item that keeps when it is can be of this kind.
+function fits(kind: Kind, item: Item): boolean {
+  if (item.allDay) {
+    return (
+      canBeAllDay(kind) &&
+      (kind !== "REMINDER" || item.endDate === dayAfter(item.startDate!))
+    );
+  }
+  return (item.endLocal === null) === (kind === "REMINDER");
+}
+
+// What is wrong with an item as it would be saved, apart from when it is.
+function detailErrors(item: {
   title: string;
-  timezone: string;
-  startLocal: string;
-  endLocal: string;
   categoryId: string | null;
   location?: string | null;
   description?: string | null;
 }): Schemas["FieldError"][] {
   const errors: Schemas["FieldError"][] = [];
-  const zone = isZone(item.timezone) ? item.timezone : undefined;
   const tooLong = (field: string, text: string | null, most: number) => {
     if (text && [...text].length > most) {
       errors.push({
@@ -610,24 +736,6 @@ function itemErrors(item: {
     errors.push({ field: "title", code: "REQUIRED", message: "Enter a title" });
   }
   tooLong("title", item.title, 255);
-  if (!zone) {
-    errors.push({
-      field: "timezone",
-      code: "INVALID_FORMAT",
-      message: "Choose a time zone from the list",
-    });
-  }
-  const start = timeError("startLocal", item.startLocal, zone);
-  const end = timeError("endLocal", item.endLocal, zone);
-  if (start) errors.push(start);
-  if (end) errors.push(end);
-  else if (!start && item.endLocal <= item.startLocal) {
-    errors.push({
-      field: "endLocal",
-      code: "NOT_AFTER_START",
-      message: "Choose an end after the start",
-    });
-  }
   if (
     item.categoryId !== null &&
     !data.categories.some((one) => one.id === item.categoryId)
@@ -643,11 +751,26 @@ function itemErrors(item: {
   return errors;
 }
 
-// The instants of an item's clock readings, written in its own zone.
-const instants = (startLocal: string, endLocal: string, zone: string) => ({
-  startAt: written(instantOf(startLocal, zone)!, zone),
-  endAt: written(instantOf(endLocal, zone)!, zone),
-});
+// Whether it counts toward the workload when nothing is said.
+function counts(kind: Kind, categoryId: string | null): boolean {
+  if (kind !== "EVENT" && kind !== "WORK_BLOCK") return false;
+  return (
+    data.categories.find((one) => one.id === categoryId)
+      ?.countsTowardWorkload ?? kind === "WORK_BLOCK"
+  );
+}
+
+// Whether it takes up time, when nothing is said.
+const blocks = (kind: Kind, allDay: boolean) =>
+  kind === "EVENT" ? !allDay : kind !== "REMINDER";
+
+// The instants of an item's clock readings, written in its own zone. An all-day
+// item has none, and a reminder has no end.
+function instants({ timezone, startLocal, endLocal }: When) {
+  const at = (local: string | null) =>
+    local && written(instantOf(local, timezone!)!, timezone!);
+  return { startAt: at(startLocal), endAt: at(endLocal) };
+}
 
 function createItem(
   response: ServerResponse,
@@ -657,7 +780,8 @@ function createItem(
   if (typeof key !== "string" || !UUID.test(key)) {
     return sendProblem(response, 400, "BAD_REQUEST", "Send an Idempotency-Key");
   }
-  const sent = JSON.parse(body) as Schemas["NewItem"] & Times;
+  const sent = JSON.parse(body) as Schemas["NewItem"];
+  const when = whenIn(sent);
   const title = sent.title.normalize("NFC").trim();
   const categoryId = sent.categoryId ?? null;
   const digest = createHash("sha256")
@@ -672,6 +796,10 @@ function createItem(
         sent.countsTowardWorkload ?? null,
         tidy(sent.location),
         tidy(sent.description),
+        // Only when sent, so that a request without them digests as before.
+        ...(when.allDay || when.startDate || when.endDate
+          ? [when.allDay, when.startDate, when.endDate]
+          : []),
       ]),
     )
     .digest("hex");
@@ -693,35 +821,34 @@ function createItem(
     return sendProblem(response, 409, "ALREADY_SAVED", "Already saved");
   }
 
-  const errors = itemErrors({
-    ...sent,
-    title,
-    categoryId,
-  });
-  if (sent.type !== "EVENT") {
-    errors.unshift({ field: "type", code: "UNKNOWN", message: "Unknown type" });
+  const kind = KINDS.find((one) => one === sent.type);
+  const errors = detailErrors({ ...sent, title, categoryId });
+  if (kind) errors.push(...whenErrors(kind, when));
+  else {
+    errors.unshift({
+      field: "type",
+      code: sent.type ? "INVALID_FORMAT" : "REQUIRED",
+      message: "Choose a kind",
+    });
   }
   // A refused request does not use up its key.
   if (errors.length > 0) return sendInvalid(response, errors);
 
   const item: Item = {
     id: randomUUID(),
-    type: "EVENT",
+    type: kind!,
     title,
-    allDay: false,
-    startDate: null,
-    endDate: null,
-    timezone: sent.timezone,
-    startLocal: sent.startLocal,
-    endLocal: sent.endLocal,
-    ...instants(sent.startLocal, sent.endLocal, sent.timezone),
+    ...when,
+    ...instants(when),
     categoryId,
     countsTowardWorkload:
-      sent.countsTowardWorkload ??
-      data.categories.find((one) => one.id === categoryId)
-        ?.countsTowardWorkload ??
-      false,
-    blocksAvailability: sent.blocksAvailability ?? true,
+      kind === "EVENT" || kind === "WORK_BLOCK"
+        ? (sent.countsTowardWorkload ?? counts(kind, categoryId))
+        : false,
+    blocksAvailability:
+      kind === "EVENT"
+        ? (sent.blocksAvailability ?? blocks(kind, when.allDay))
+        : blocks(kind!, when.allDay),
     description: tidy(sent.description),
     location: tidy(sent.location),
     version: 0,
@@ -780,35 +907,21 @@ function changeItem(
   if (!item) return notFound(response);
   const sent = JSON.parse(body) as Schemas["ItemChange"];
 
-  const times = ["timezone", "startLocal", "endLocal"] as const;
-  const missing = times.filter((field) => sent[field] === undefined);
-  if (missing.length > 0 && missing.length < times.length) {
-    return sendInvalid(
-      response,
-      missing.map((field) => ({
-        field,
-        code: "REQUIRED",
-        message: "Required",
-      })),
-    );
-  }
-
-  const next: Item = { ...item };
+  const retimed = WHEN.some((field) => sent[field] !== undefined);
+  const next: Item = { ...item, ...(retimed && whenIn(sent)) };
+  next.type = sent.type ?? item.type;
   if (sent.title !== undefined) next.title = sent.title.normalize("NFC").trim();
-  next.timezone = sent.timezone ?? item.timezone;
-  next.startLocal = sent.startLocal ?? item.startLocal;
-  next.endLocal = sent.endLocal ?? item.endLocal;
   if (sent.location !== undefined) next.location = tidy(sent.location);
   if (sent.description !== undefined) {
     next.description = tidy(sent.description);
   }
-  if (sent.categoryId !== undefined) {
-    next.categoryId = sent.categoryId;
-    if (next.categoryId !== item.categoryId) {
-      next.countsTowardWorkload =
-        data.categories.find((one) => one.id === next.categoryId)
-          ?.countsTowardWorkload ?? false;
-    }
+  if (sent.categoryId !== undefined) next.categoryId = sent.categoryId;
+  // Worked out again when what they follow from changes.
+  if (next.categoryId !== item.categoryId || next.type !== item.type) {
+    next.countsTowardWorkload = counts(next.type, next.categoryId);
+  }
+  if (next.type !== item.type || next.allDay !== item.allDay) {
+    next.blocksAvailability = blocks(next.type, next.allDay);
   }
 
   // Nothing different succeeds whatever the version, and does not raise it.
@@ -824,12 +937,18 @@ function changeItem(
     return sendChanged(response, item, { item, undo: again });
   }
   if (version !== item.version) return changedSince(response);
-  const errors = itemErrors(next);
+  const errors = detailErrors(next);
+  if (retimed) errors.push(...whenErrors(next.type, next));
+  else if (!fits(next.type, item)) {
+    errors.push({
+      field: "type",
+      code: "NOT_ALLOWED",
+      message: "Its times do not fit this kind",
+    });
+  }
   if (errors.length > 0) return sendInvalid(response, errors);
 
-  Object.assign(next, instants(next.startLocal, next.endLocal, next.timezone), {
-    version: item.version + 1,
-  });
+  Object.assign(next, instants(next), { version: item.version + 1 });
   data.items = data.items.map((one) => (one === item ? next : one));
   const offered = keep([{ before: item, after: next.version }]);
   sendChanged(response, next, { item: next, undo: offered });
@@ -926,30 +1045,42 @@ function sendOccurrences(response: ServerResponse, query: URLSearchParams) {
   const midnight = (date: string) =>
     instantOf(`${date}T00:00`, zone) ?? instantOf(`${date}T01:00`, zone)!;
   const found = data.items
-    .map((item) => ({
-      item,
-      start: instantOf(item.startLocal, item.timezone)!,
-      end: instantOf(item.endLocal, item.timezone)!,
-    }))
-    .filter(({ start, end }) => start < midnight(to) && end > midnight(from))
+    .map((item) => {
+      if (item.allDay) {
+        // Its dates are the same in every zone.
+        return { item, start: midnight(item.startDate!), end: null };
+      }
+      const at = (local: string) => instantOf(local, item.timezone!)!;
+      const end = item.endLocal ? at(item.endLocal) : null;
+      return { item, start: at(item.startLocal!), end };
+    })
+    .filter(({ item, start, end }) => {
+      if (item.allDay) return item.startDate! < to && item.endDate! > from;
+      if (start >= midnight(to)) return false;
+      // A reminder exactly as the first date begins is in.
+      return end === null ? start >= midnight(from) : end > midnight(from);
+    })
+    // By start, then end, then title, an all-day item before whatever has a
+    // time on its first day.
     .sort(
       (a, b) =>
         a.start - b.start ||
-        a.end - b.end ||
+        Number(b.item.allDay) - Number(a.item.allDay) ||
+        (a.end ?? a.start) - (b.end ?? b.start) ||
         a.item.title.toLowerCase().localeCompare(b.item.title.toLowerCase()),
     );
   const occurrences: Schemas["Occurrence"][] = found.map(
     ({ item, start, end }) => ({
       itemId: item.id,
       occurrenceKey: "once",
-      type: "EVENT",
+      type: item.type,
       title: item.title,
       categoryId: item.categoryId,
-      allDay: false,
-      startDate: null,
-      endDate: null,
-      startAt: written(start, zone),
-      endAt: written(end, zone),
+      allDay: item.allDay,
+      startDate: item.startDate,
+      endDate: item.endDate,
+      startAt: item.allDay ? null : written(start, zone),
+      endAt: end === null ? null : written(end, zone),
       timezone: item.timezone,
       startLocal: item.startLocal,
       endLocal: item.endLocal,

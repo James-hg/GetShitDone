@@ -4,12 +4,26 @@ import type { components } from "@/api/schema";
 
 export type NewItem = components["schemas"]["NewItem"];
 type AnyItem = components["schemas"]["Item"];
-type TimeField = "timezone" | "startLocal" | "endLocal" | "startAt" | "endAt";
-export type Item = AnyItem & { [name in TimeField]: string };
+// Which fields an item has depends on whether it is all-day, as the contract
+// says. A reminder at a time has no end.
+export type Item = AnyItem &
+  (
+    | { allDay: true; startDate: string; endDate: string }
+    | {
+        allDay: false;
+        timezone: string;
+        startLocal: string;
+        endLocal: string | null;
+      }
+  );
 export type ItemChange = components["schemas"]["ItemChange"];
 export type Undo = components["schemas"]["Undo"];
 export type FieldName =
+  | "type"
   | "title"
+  | "allDay"
+  | "startDate"
+  | "endDate"
   | "startLocal"
   | "endLocal"
   | "timezone"
@@ -24,16 +38,27 @@ export type FieldError = {
 };
 export type FieldErrors = Partial<Record<FieldName, FieldError>>;
 
+// "requestId" is for when the form shows none of these fields.
+type InvalidFields = {
+  kind: "invalidFields";
+  fieldErrors: FieldErrors;
+  requestId?: string;
+};
+
 export type SaveOutcome =
   | { kind: "saved"; title: string }
-  | { kind: "invalidFields"; fieldErrors: FieldErrors }
+  | InvalidFields
   | { kind: "alreadySaved" }
   // The API may or may not have saved the event.
   | { kind: "noAnswer"; requestId?: string }
   | { kind: "failed"; requestId?: string };
 
 const FIELD_NAMES: string[] = [
+  "type",
   "title",
+  "allDay",
+  "startDate",
+  "endDate",
   "startLocal",
   "endLocal",
   "timezone",
@@ -85,7 +110,10 @@ export async function createEvent(
     const problem = asProblem(error);
     if (problem.code === "ALREADY_SAVED") return { kind: "alreadySaved" };
     const fieldErrors = fieldErrorsOf(problem);
-    if (fieldErrors) return { kind: "invalidFields", fieldErrors };
+    if (fieldErrors) {
+      const requestId = requestIdOf(error, response);
+      return { kind: "invalidFields", fieldErrors, requestId };
+    }
     return unsaved(error, response);
   } catch {
     return { kind: "noAnswer" };
@@ -94,16 +122,16 @@ export async function createEvent(
 
 export const ITEM_KEY = ["item"];
 
-// Stopgap until CAL-09W: what is all-day or has no end cannot be opened yet.
-const hasTimes = (item: AnyItem): item is Item =>
-  item.startAt !== null && item.endAt !== null;
+// The date it starts on, by its own clock.
+export const dayOf = (item: Item) =>
+  item.allDay ? item.startDate : item.startLocal.slice(0, 10);
 
-// Null when there is no such event, or it is another account's.
+// Null when there is no such item, or it is another account's.
 export async function getItem(id: string): Promise<Item | null> {
   const { data, error, response } = await api.GET("/items/{id}", {
     params: { path: { id } },
   });
-  if (response.ok && data && hasTimes(data)) return data;
+  if (response.ok && data) return data as Item;
   if (asProblem(error).code === "NOT_FOUND") return null;
   throw new RequestFailed(requestIdOf(error, response));
 }
@@ -116,7 +144,7 @@ const from = (id: string, version: number) => ({
 
 export type ChangeOutcome =
   | { kind: "saved"; item: Item; undo: Undo | null }
-  | { kind: "invalidFields"; fieldErrors: FieldErrors }
+  | InvalidFields
   | { kind: "changedSince" }
   | { kind: "notFound" }
   | Unsaved;
@@ -131,15 +159,18 @@ export async function changeItem(
       params: from(id, version),
       body,
     });
-    if (response.ok && data && hasTimes(data.item)) {
-      return { kind: "saved", item: data.item, undo: data.undo };
+    if (response.ok && data) {
+      return { kind: "saved", item: data.item as Item, undo: data.undo };
     }
 
     const problem = asProblem(error);
     if (problem.code === "CHANGED_SINCE") return { kind: "changedSince" };
     if (problem.code === "NOT_FOUND") return { kind: "notFound" };
     const fieldErrors = fieldErrorsOf(problem);
-    if (fieldErrors) return { kind: "invalidFields", fieldErrors };
+    if (fieldErrors) {
+      const requestId = requestIdOf(error, response);
+      return { kind: "invalidFields", fieldErrors, requestId };
+    }
     return unsaved(error, response);
   } catch {
     return { kind: "noAnswer" };
