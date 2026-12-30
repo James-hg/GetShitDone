@@ -28,7 +28,18 @@ let client: QueryClient;
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status });
-const saved: Answer = () => json(201, { title: "Java lecture" });
+// As much of the saved item as the page reads.
+const saved: Answer = () =>
+  json(201, {
+    id: "1",
+    title: "Java lecture",
+    allDay: false,
+    startDate: null,
+    endDate: null,
+    timezone: "America/Vancouver",
+    startLocal: "2027-01-04T09:00",
+    endLocal: "2027-01-04T10:00",
+  });
 const offline: Answer = () => Promise.reject(new TypeError("Failed to fetch"));
 const alreadySaved: Answer = () => json(409, { code: "ALREADY_SAVED" });
 const school = { id: "7", name: "School" };

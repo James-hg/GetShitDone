@@ -1,5 +1,14 @@
-.weeks {
+.links {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
+}
+
+/* The view that is shown. */
+.links [aria-current="page"] {
+  font-weight: bold;
+}
+
+.views {
+  margin-bottom: 0.75rem;
 }

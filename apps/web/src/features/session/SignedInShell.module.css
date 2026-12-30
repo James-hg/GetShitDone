@@ -26,6 +26,8 @@
 .nav {
   grid-area: nav;
   position: sticky;
+  /* Over whatever the content positions, which comes later in the page. */
+  z-index: 1;
   bottom: 0;
   display: flex;
   justify-content: space-around;

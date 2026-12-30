@@ -8,18 +8,21 @@ import { GeneralFailure, StartingUp } from "@/features/forms/messages";
 import { useSubmitOnce } from "@/features/forms/useSubmitOnce";
 import { OCCURRENCES_KEY } from "@/features/occurrences/occurrences";
 import { zoneChoices } from "@/features/preferences/preferences";
-import { mondayOf, startingTimes } from "@/features/dates/dates";
+import { startingTimes } from "@/features/dates/dates";
+import { type Place, placeOn, readPlace } from "@/features/dates/places";
+import { useDevice } from "@/features/dates/useDevice";
 import { KIND_NOUNS } from "@/features/kinds/kinds";
 import { EventFields, missingWhen, placedErrors } from "./EventFields";
 import { createEvent, type FieldErrors } from "./events";
 import { originOf, returnHref } from "./pages";
+import { returnPlace } from "./returnPlace";
 import { rememberSaved } from "./SavedNotice";
 import type { Values } from "./values";
 import { isAllDay, lastDayOf, spanOf, whenOf } from "./when";
 
 type Failure =
-  // The week to look in for the earlier version, if it is known.
-  | { kind: "alreadySaved"; week: string | null }
+  // Where to look for the earlier version, if it is known.
+  | { kind: "alreadySaved"; place: Place | null }
   | { kind: "failed"; requestId?: string };
 
 export function EventForm({
@@ -31,8 +34,12 @@ export function EventForm({
 }) {
   const address = useSearchParams();
   const from = originOf(address.get("from"));
+  // What Calendar was showing, when it was a day or a month.
+  const shown = readPlace(address);
+  const device = useDevice();
   const [values, setValues] = useState<Values>(() => {
-    const { start, end } = startingTimes(new Date(), address.get("date"));
+    const day = shown?.view === "day" ? shown.date : address.get("date");
+    const { start, end } = startingTimes(new Date(), day);
     const lastDay = lastDayOf(start, end);
     return {
       type: "EVENT",
@@ -52,8 +59,8 @@ export function EventForm({
   });
   // One for this form, sent with every attempt, so that it is saved only once.
   const [key] = useState(() => crypto.randomUUID());
-  // The week of the first attempt that got no answer.
-  const unansweredWeek = useRef<string | null>(null);
+  // Where the first attempt that got no answer would be found.
+  const unanswered = useRef<Place | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [failure, setFailure] = useState<Failure | null>(null);
   const { sending, slow, busy, send } = useSubmitOnce();
@@ -102,9 +109,13 @@ export function EventForm({
         await queryClient.invalidateQueries({ queryKey: OCCURRENCES_KEY });
         // Someone who has moved on is left where they are.
         if (onScreen.current) {
-          rememberSaved(queryClient, from, outcome.title);
+          rememberSaved(queryClient, from, outcome.item.title);
           // In place of the form, so that Back does not return to it.
-          router.replace(returnHref(from, mondayOf(day)));
+          const place =
+            from === "calendar"
+              ? await returnPlace(shown, outcome.item, device.zone)
+              : null;
+          if (onScreen.current) router.replace(returnHref(from, place));
         }
         return false;
       }
@@ -116,10 +127,10 @@ export function EventForm({
         }
       } else if (outcome.kind === "alreadySaved") {
         await queryClient.invalidateQueries({ queryKey: OCCURRENCES_KEY });
-        setFailure({ kind: "alreadySaved", week: unansweredWeek.current });
+        setFailure({ kind: "alreadySaved", place: unanswered.current });
       } else {
         if (outcome.kind === "noAnswer") {
-          unansweredWeek.current ??= mondayOf(day);
+          unanswered.current ??= placeOn(shown?.view ?? "week", day);
         }
         setFailure({ kind: "failed", requestId: outcome.requestId });
       }
@@ -147,7 +158,7 @@ export function EventForm({
         <p role="alert">
           An earlier version of this {KIND_NOUNS[values.type]} was already
           saved.{" "}
-          <Link href={returnHref("calendar", failure.week)}>
+          <Link href={returnHref("calendar", failure.place)}>
             See it in Calendar
           </Link>
         </p>

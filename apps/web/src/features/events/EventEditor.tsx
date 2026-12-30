@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { Category } from "@/features/categories/categories";
-import { mondayOf } from "@/features/dates/dates";
+import type { Place } from "@/features/dates/places";
+import { useDevice } from "@/features/dates/useDevice";
 import styles from "@/features/forms/forms.module.css";
 import { GeneralFailure, StartingUp } from "@/features/forms/messages";
 import { useSubmitOnce } from "@/features/forms/useSubmitOnce";
@@ -14,13 +15,13 @@ import { useOfferUndo } from "@/features/undo/OfferUndo";
 import { EventFields, missingWhen, placedErrors } from "./EventFields";
 import {
   changeItem,
-  dayOf,
   deleteItem,
   type FieldErrors,
   getItem,
   type Item,
 } from "./events";
 import { type Origin, returnHref } from "./pages";
+import { returnPlace, sameWhen } from "./returnPlace";
 import { rememberSaved } from "./SavedNotice";
 import {
   changeOf,
@@ -47,7 +48,7 @@ export function EventEditor({
   categories,
   readCategories,
   from,
-  week,
+  shown,
 }: {
   // The item as last read, or null if reading found it gone.
   latest: Item | null;
@@ -57,8 +58,9 @@ export function EventEditor({
   readCategories: () => void;
   // Where it was opened from, to go back to.
   from: Origin;
-  week: string | null;
+  shown: Place | null;
 }) {
+  const device = useDevice();
   const [opened] = useState(latest!);
   const [fallback] = useState(zone);
   const filled = (item: Item) => valuesOf(item, fallback);
@@ -120,14 +122,15 @@ export function EventEditor({
     if (notice && notice.kind !== "failed") noticeRef.current?.focus();
   }, [notice]);
 
-  // Back to where it was opened from, or to its new week if it has moved.
-  function leave(item: Item) {
-    const before = mondayOf(dayOf(opened));
-    const after = mondayOf(dayOf(item));
+  // Back to where it was opened from, or to its new day if it has left that.
+  async function leave(item: Item) {
+    let place = from === "calendar" ? shown : null;
+    // One that has not moved is still where it was opened from.
+    if (from === "calendar" && !(place && sameWhen(opened, item))) {
+      place = await returnPlace(shown, item, device.zone);
+    }
     // In place of this page, so that Back does not return to it.
-    router.replace(
-      returnHref(from, after === before ? (week ?? after) : after),
-    );
+    if (onScreen.current) router.replace(returnHref(from, place));
   }
 
   const readAgain = () =>
@@ -150,7 +153,7 @@ export function EventEditor({
     await readAgain();
     if (!onScreen.current) return;
     rememberSaved(queryClient, from, item.title);
-    leave(item);
+    await leave(item);
   }
 
   // Sends what differs from "from_", from that version, and whatever was sent
@@ -163,7 +166,7 @@ export function EventEditor({
     if (Object.keys(missing).length > 0) return;
 
     const parts = editedParts(filled(from_), typed, unsure);
-    if (parts.length === 0) return leave(from_);
+    if (parts.length === 0) return void leave(from_);
 
     setDoing("save");
     send(async () => {
@@ -178,7 +181,7 @@ export function EventEditor({
         if (undo) {
           offerUndo({ ...undo, message: `${item.title} was changed.` });
           await readAgain();
-          if (onScreen.current) leave(item);
+          if (onScreen.current) await leave(item);
         } else await finishSave(item);
         return false;
       }
@@ -231,7 +234,7 @@ export function EventEditor({
         offerUndo({ ...outcome.undo, message: `${item.title} was deleted.` });
       }
       await readAgain();
-      if (onScreen.current) leave(item);
+      if (onScreen.current) await leave(item);
       return false;
     });
   }
@@ -381,7 +384,7 @@ export function EventEditor({
       {notice?.kind === "deleted" && (
         <div ref={noticeRef} tabIndex={-1}>
           <p role="alert">This {noun} was deleted.</p>
-          <Link href={returnHref(from, week)}>
+          <Link href={returnHref(from, shown)}>
             Back to {from === "calendar" ? "Calendar" : "Today"}
           </Link>
         </div>

@@ -8,7 +8,7 @@ import {
   CATEGORIES_KEY,
   listCategories,
 } from "@/features/categories/categories";
-import { readWeek } from "@/features/dates/dates";
+import { readPlace } from "@/features/dates/places";
 import { LoadFailure } from "@/features/forms/LoadFailure";
 import { KIND_NOUNS } from "@/features/kinds/kinds";
 import {
@@ -26,7 +26,8 @@ export function EventPage() {
   const { id } = useParams<{ id: string }>();
   const address = useSearchParams();
   const from = originOf(address.get("from"));
-  const week = readWeek(address.get("week"));
+  // What Calendar was showing, to go back to.
+  const shown = readPlace(address);
   const valid = UUID.test(id);
   // Read when the page opens. Nothing reads it again while it is edited, except
   // the person's own Undo.
@@ -84,7 +85,7 @@ export function EventPage() {
         <>
           <p>It may have been deleted.</p>
           <p>
-            <Link href={returnHref(from, week)}>
+            <Link href={returnHref(from, shown)}>
               Back to {from === "calendar" ? "Calendar" : "Today"}
             </Link>
           </p>
@@ -98,7 +99,7 @@ export function EventPage() {
           categories={categories.data}
           readCategories={() => categories.refetch()}
           from={from}
-          week={week}
+          shown={shown}
         />
       ) : failed.isError ? (
         <LoadFailure error={failed.error} onRetry={retry} />

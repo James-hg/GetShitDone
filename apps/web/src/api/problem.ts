@@ -21,7 +21,11 @@ export function requestIdOf(
 
 // Thrown where a failure has to travel as an exception, as in a query.
 export class RequestFailed extends Error {
-  constructor(readonly requestId?: string) {
+  constructor(
+    readonly requestId?: string,
+    // The API's own word for what went wrong, if it gave one.
+    readonly code?: string,
+  ) {
     super("The request failed");
   }
 }

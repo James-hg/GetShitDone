@@ -1,11 +1,13 @@
 import { type CSSProperties, useLayoutEffect, useRef } from "react";
 import { dayName, shortDayName } from "@/features/dates/dates";
+import type { Place } from "@/features/dates/places";
+import { useWide } from "@/features/dates/useWide";
 import { eventHref } from "@/features/events/pages";
 import { EventCard } from "@/features/occurrences/EventCard";
 import type { Shown } from "@/features/occurrences/useOccurrences";
 import { isOn, minutesOf, read } from "@/features/occurrences/words";
 import { DAY_MINUTES, placeEvents } from "./placeEvents";
-import styles from "./WeekView.module.css";
+import styles from "./HourGrid.module.css";
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const OPENS_AT = 8 * 60;
@@ -25,25 +27,30 @@ function spanOn(event: Timed, date: string) {
   };
 }
 
-// Labelled lists for each day given. On a narrow window they follow one another,
-// and on a wide one they stand side by side against the hours, each item at its
-// time, under a row for those that are all day.
-export function WeekView({
+// Labelled lists for each day given, side by side against the hours, each item
+// at its time, under a row for those that are all day. Several days on a narrow
+// window have no room for that, and follow one another as plain lists.
+export function HourGrid({
   days,
   today,
   events,
+  shown,
 }: {
   days: string[];
   today: string;
   events: Shown[];
+  // What Calendar shows, which an item's page returns to.
+  shown: Place;
 }) {
+  const wide = useWide();
+  const grid = wide || days.length === 1;
   const columns = days.map((date) => {
-    const shown = events.filter((event) => isOn(event, date));
-    const timed = shown.filter((event) => !event.allDay);
+    const found = events.filter((event) => isOn(event, date));
+    const timed = found.filter((event) => !event.allDay);
     const places = placeEvents(timed.map((event) => spanOn(event, date)));
     return {
       date,
-      allDay: shown.filter((event) => event.allDay),
+      allDay: found.filter((event) => event.allDay),
       slots: timed.map((event, index) => ({ event, place: places[index]! })),
     };
   });
@@ -71,13 +78,13 @@ export function WeekView({
     const day = box.querySelector<HTMLElement>("[data-hours]")!;
     box.scrollTop = (opensAt / 60) * (day.offsetHeight / 24);
     scrolledTo.current = box.scrollTop;
-  }, [opensAt]);
+  }, [opensAt, grid]);
 
   const card = (event: Shown, date: string) => (
     <EventCard
       event={event}
       date={date}
-      href={eventHref(event.itemId, "calendar", days[0])}
+      href={eventHref(event.itemId, "calendar", shown)}
     />
   );
   const keyOf = (event: Shown) => `${event.itemId} ${event.occurrenceKey}`;
@@ -85,10 +92,10 @@ export function WeekView({
   return (
     <div
       ref={scroller}
-      className={styles.scroller}
+      className={grid ? styles.grid : undefined}
       style={{ "--days": days.length, "--most": most } as CSSProperties}
     >
-      <div className={styles.week}>
+      <div className={styles.columns}>
         <div aria-hidden="true">
           {/* Level with the day names, to hide the hours scrolled past. */}
           <div className={styles.corner} />

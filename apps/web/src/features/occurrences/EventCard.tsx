@@ -6,8 +6,21 @@ import { textColorOn } from "./textColor";
 import type { Shown } from "./useOccurrences";
 import { timesOf } from "./words";
 
-// One item, as shown on one date: a link to its own page, read out with its
-// kind, day, times, category and location. An event's kind goes without saying.
+// How an item is read out on one date: its kind, day, times, category and
+// location. An event's kind goes without saying.
+export const summaryOf = (event: Shown, date: string) =>
+  [
+    event.title,
+    event.type === "EVENT" ? null : KIND_NAMES[event.type],
+    dayName(date),
+    timesOf(event),
+    event.category?.name,
+    event.location,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+// One item, as shown on one date: a link to its own page.
 export function EventCard({
   event,
   date,
@@ -20,16 +33,7 @@ export function EventCard({
   const times = timesOf(event);
   const { category, location } = event;
   const kind = event.type === "EVENT" ? null : KIND_NAMES[event.type];
-  const summary = [
-    event.title,
-    kind,
-    dayName(date),
-    times,
-    category?.name,
-    location,
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const summary = summaryOf(event, date);
   return (
     <Link
       href={href}
