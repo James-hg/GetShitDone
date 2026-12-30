@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Release | v0.1, wave 3 |
-| Status | Waits for CAL-01W |
+| Status | Verified |
 | Lead | Opus 5.6 |
 | Implementer | Web developer, Sonnet 5.6 |
 | Depends on | CAL-01W. Uses the stub API |
@@ -36,7 +36,7 @@ Day and Month views, dragging, opening or editing an event, visual styling beyon
 - **An event past midnight** appears on each day it touches, drawn only within that day, with its full times in words.
 - **Overlapping events** sit side by side. Placing them is a pure function with its own tests.
 - **A very short event** is still tall enough to read and select.
-- **The grid opens scrolled to 08:00**, or to the first event if that is earlier.
+- **The grid opens scrolled to 08:00**, or to the earliest start on a day shown, if that is earlier. An event that began the day before does not count, so that one night shift does not hide every morning.
 - **A category shows its name** as well as its color. Text on the color stays readable, whatever the color is.
 - **Screen readers** get each day as a labelled list in time order, in both layouts.
 - **These queries refetch on window focus**, unlike Settings. While one loads, the last known events stay.
