@@ -19,7 +19,9 @@ const WIDE = { width: 1280, height: 800 };
 const PHONE = { width: 375, height: 812 };
 const ZONE = "America/Vancouver";
 
-test.use({ timezoneId: ZONE, viewport: WIDE });
+// The device is in Phoenix, whose clock reads as Vancouver's does here. Browsers
+// with older zone data have Vancouver an hour behind in winter.
+test.use({ timezoneId: "America/Phoenix", viewport: WIDE });
 
 test.beforeEach(async ({ request }) => {
   await resetStub(request);
