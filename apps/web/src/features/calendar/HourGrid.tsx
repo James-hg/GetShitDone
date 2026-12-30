@@ -6,13 +6,14 @@ import { eventHref } from "@/features/events/pages";
 import { EventCard } from "@/features/occurrences/EventCard";
 import type { Shown } from "@/features/occurrences/useOccurrences";
 import { isOn, minutesOf, read } from "@/features/occurrences/words";
+import { lastDayOf } from "@/features/events/when";
+import { keyOf, type Timed, type Times } from "./drag";
 import { DAY_MINUTES, placeEvents } from "./placeEvents";
 import styles from "./HourGrid.module.css";
+import { useGridDrag } from "./useGridDrag";
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const OPENS_AT = 8 * 60;
-
-type Timed = Extract<Shown, { allDay: false }>;
 
 // The part of an occurrence that falls on one day, in minutes after midnight. A
 // reminder has no length: it is drawn as short as a box can be.
@@ -35,24 +36,50 @@ export function HourGrid({
   today,
   events,
   shown,
+  saving,
+  onHold,
+  onDrop,
 }: {
   days: string[];
   today: string;
   events: Shown[];
   // What Calendar shows, which an item's page returns to.
   shown: Place;
+  // The items whose drop has not been answered, which cannot be dragged.
+  saving: Set<string>;
+  onHold: (holding: boolean) => void;
+  onDrop: (item: Timed, times: Times) => void;
 }) {
   const wide = useWide();
   const grid = wide || days.length === 1;
+  const scroller = useRef<HTMLDivElement>(null);
+  const scrolledTo = useRef<number | null>(null);
+  const { held, onPointerDown } = useGridDrag({
+    scroller,
+    enabled: grid,
+    items: events.filter((event): event is Timed => !event.allDay),
+    saving,
+    onHold(holding) {
+      // Whoever drags has placed the grid, which stays where it is from then.
+      if (holding) scrolledTo.current = -1;
+      onHold(holding);
+    },
+    onDrop,
+  });
   const columns = days.map((date) => {
     const found = events.filter((event) => isOn(event, date));
     const timed = found.filter((event) => !event.allDay);
     const places = placeEvents(timed.map((event) => spanOn(event, date)));
-    return {
-      date,
-      allDay: found.filter((event) => event.allDay),
-      slots: timed.map((event, index) => ({ event, place: places[index]! })),
-    };
+    // What is in hand keeps its place in the sharing out, so that nothing else
+    // moves, and is drawn over the rest where it would be dropped.
+    const slots = timed
+      .map((event, index) => ({ event, place: places[index]!, held: false }))
+      .filter(({ event }) => keyOf(event) !== held?.key);
+    if (held && isOn(held.preview, date)) {
+      const [place] = placeEvents([spanOn(held.preview, date)]);
+      slots.push({ event: held.preview, place: place!, held: true });
+    }
+    return { date, allDay: found.filter((event) => event.allDay), slots };
   });
   // How many the fullest all-day row has, which sets how tall the row is.
   const most = Math.max(0, ...columns.map(({ allDay }) => allDay.length));
@@ -66,9 +93,6 @@ export function HourGrid({
       .filter(({ date }) => days.includes(date))
       .map(({ time }) => minutesOf(time)),
   );
-  const scroller = useRef<HTMLDivElement>(null);
-  const scrolledTo = useRef<number | null>(null);
-
   // Only while nobody has scrolled: the events may arrive after the week does.
   useLayoutEffect(() => {
     const box = scroller.current!;
@@ -87,18 +111,39 @@ export function HourGrid({
       href={eventHref(event.itemId, "calendar", shown)}
     />
   );
-  const keyOf = (event: Shown) => `${event.itemId} ${event.occurrenceKey}`;
+  // What dragging reads of a box: which item it is, and whether it has the
+  // lower edge, which only the last part of one with an end has.
+  const dragged = (event: Timed, date: string) =>
+    grid && {
+      "data-item": keyOf(event),
+      "data-resizable":
+        !saving.has(event.itemId) &&
+        event.endAt &&
+        date === lastDayOf(read(event.startAt), read(event.endAt))
+          ? ""
+          : undefined,
+      "data-saving": saving.has(event.itemId) ? "" : undefined,
+    };
 
   return (
     <div
       ref={scroller}
       className={grid ? styles.grid : undefined}
       style={{ "--days": days.length, "--most": most } as CSSProperties}
+      data-holding={held?.mode}
+      onPointerDown={onPointerDown}
+      // The browser would drag away the link of a box instead. Of anything
+      // else, such as an all-day item, it may.
+      onDragStart={(event) => {
+        if ((event.target as Element).closest?.("[data-item]")) {
+          event.preventDefault();
+        }
+      }}
     >
       <div className={styles.columns}>
         <div aria-hidden="true">
           {/* Level with the day names, to hide the hours scrolled past. */}
-          <div className={styles.corner} />
+          <div className={styles.corner} data-corner />
           <div className={styles.hours}>
             {HOURS.map((hour) => (
               <span
@@ -129,11 +174,18 @@ export function HourGrid({
                 </ul>
               )}
             </div>
-            <ul role="list" aria-label={dayName(date)} data-hours>
-              {slots.map(({ event, place }) => (
+            <ul
+              role="list"
+              aria-label={dayName(date)}
+              data-hours
+              data-date={date}
+            >
+              {slots.map(({ event, place, held }) => (
                 <li
                   key={keyOf(event)}
                   className={styles.slot}
+                  {...dragged(event as Timed, date)}
+                  data-held={held ? "" : undefined}
                   style={
                     {
                       "--top": place.top,

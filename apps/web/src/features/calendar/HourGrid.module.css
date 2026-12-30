@@ -154,7 +154,7 @@
   line-height: 1.25;
 }
 
-.grid .slot > * {
+.grid .slot > a {
   height: 100%;
   /* So that the shortest box holds two lines: the title, then the time. */
   padding-block: 0;
@@ -169,20 +169,21 @@
 }
 
 /* A long event's words stay below the day names. */
-.grid .slot > * > * {
+.grid .slot > a > * {
   position: sticky;
   top: var(--head);
 }
 
 /* The times, second, may take more than one line. The rest take one each. */
-.grid .slot > * > * > :not(:nth-child(2)) {
+.grid .slot > a > * > :not(:nth-child(2)) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-/* With focus, a box takes the whole day's width and grows to show all. */
-.grid .slot:focus-within {
+/* With the keyboard's focus, a box takes the whole day's width and grows to
+   show all. Not with a mouse's, which would move it from under the pointer. */
+.grid .slot:has(:focus-visible) {
   z-index: 1;
   left: 0;
   width: 100%;
@@ -190,14 +191,58 @@
   min-height: calc(var(--length) / 60 * var(--hour));
 }
 
-.grid .slot:focus-within > * {
+.grid .slot:has(:focus-visible) > a {
   height: auto;
   min-height: calc(var(--length) / 60 * var(--hour));
   overflow-wrap: anywhere;
 }
 
-.grid .slot:focus-within > * > * > * {
+.grid .slot:has(:focus-visible) > a > * > * {
   white-space: normal;
+}
+
+/* Dragging must not select the words. */
+.grid .slot {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The foot of a box that can be given another end. */
+.grid .slot[data-resizable] > a {
+  position: relative;
+}
+
+.grid .slot[data-resizable] > a::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 0.5rem;
+  cursor: ns-resize;
+}
+
+/* In hand: over the rest, and lifted off the grid. */
+.grid .slot[data-held] {
+  z-index: 1;
+}
+
+.grid .slot[data-held] > a {
+  box-shadow: 0 2px 8px color-mix(in srgb, CanvasText 60%, transparent);
+}
+
+.grid[data-holding="move"],
+.grid[data-holding="move"] a {
+  cursor: grabbing;
+}
+
+.grid[data-holding="resize"],
+.grid[data-holding="resize"] a {
+  cursor: ns-resize;
+}
+
+.grid .slot[data-saving] > a {
+  cursor: progress;
 }
 
 /* Still read out, without taking a place in the grid. */

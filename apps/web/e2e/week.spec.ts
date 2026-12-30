@@ -391,6 +391,7 @@ const three: Seed[] = [
 test("5: of three events, the two that overlap stand side by side", async ({
   page,
   request,
+  browserName,
 }) => {
   await has(request, ...three);
   await openWeek(page);
@@ -403,7 +404,10 @@ test("5: of three events, the two that overlap stand side by side", async ({
   ];
   expect(a.x + a.width).toBeLessThanOrEqual(b.x);
   expect(c.width).toBeGreaterThan(a.width * 1.8);
+  // From here the keyboard is in use: a mouse's focus changes no box.
+  await page.keyboard.press(tabKey(browserName));
   for (const title of ["Alpha", "Bravo", "Charlie"]) {
+    await card(page, title).blur();
     expect(await uncovered(page, title)).toBe(true);
     await card(page, title).focus();
     await expect(card(page, title)).toBeFocused();
