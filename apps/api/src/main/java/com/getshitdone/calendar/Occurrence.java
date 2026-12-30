@@ -1,0 +1,34 @@
+package com.getshitdone.calendar;
+
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.UUID;
+
+/**
+ * One appearance of an item between two dates.
+ *
+ * @param occurrenceKey tells the occurrences of one item apart
+ * @param type the item's type, such as {@code EVENT}
+ * @param categoryId null if the item has none
+ * @param startAt in the zone of the window that was asked for, as is {@code endAt}
+ * @param timezone the item's own zone, in which {@code startLocal} and {@code endLocal} are read
+ */
+public record Occurrence(
+    UUID itemId,
+    String occurrenceKey,
+    String type,
+    String title,
+    UUID categoryId,
+    ZonedDateTime startAt,
+    ZonedDateTime endAt,
+    ZoneId timezone,
+    LocalDateTime startLocal,
+    LocalDateTime endLocal) {
+
+  /** Titles are private, so they stay out of logs. */
+  @Override
+  public String toString() {
+    return "Occurrence[itemId=" + itemId + "]";
+  }
+}

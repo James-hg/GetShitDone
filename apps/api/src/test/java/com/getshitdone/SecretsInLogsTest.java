@@ -126,10 +126,12 @@ class SecretsInLogsTest extends IntegrationTest {
     assertThat(saved.status()).isEqualTo(201);
     assertThat(browser.post(ITEMS, event(), key).status()).isEqualTo(201);
     assertThat(browser.get(saved.header("Location")).status()).isEqualTo(200);
+    var week = browser.get("/api/v1/occurrences?from=2027-01-04&to=2027-01-11&zone=UTC");
+    assertThat(week.body()).contains(TITLE);
 
     assertThat(output.getAll())
         .as("the capture works, and request and response bodies are being logged")
-        .contains("CreateItemRequest[redacted]", "ItemResponse[id=")
+        .contains("CreateItemRequest[redacted]", "ItemResponse[id=", "OccurrenceResponse[itemId=")
         .doesNotContain(TITLE);
   }
 
