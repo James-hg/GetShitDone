@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RequestFailed } from "@/api/problem";
 import { addDays, monthDays, weekOf } from "@/features/dates/dates";
 import {
@@ -24,6 +24,7 @@ import { useOccurrences } from "@/features/occurrences/useOccurrences";
 import styles from "./CalendarPage.module.css";
 import { HourGrid } from "./HourGrid";
 import { MonthView } from "./MonthView";
+import { useMoves } from "./useMoves";
 
 const WORDS = {
   day: {
@@ -70,11 +71,19 @@ export function CalendarPage() {
       : shown.view === "week"
         ? weekOf(shown.date)
         : [shown.date];
-  const { events, isError, error, retry } = useOccurrences(
-    days[0]!,
-    addDays(days.at(-1)!, 1),
-    zone,
-  );
+  const read = useOccurrences(days[0]!, addDays(days.at(-1)!, 1), zone);
+  const place = placeQuery(shown);
+  const moves = useMoves(place, zone);
+  const latest = {
+    events: moves.applied(read.events),
+    isError: read.isError,
+    error: read.error,
+  };
+  // While something is in hand, the page stays as it was when it was taken up:
+  // answers that arrive wait, so that nothing moves under the hand.
+  const [inHand, setInHand] = useState<typeof latest & { place: string }>();
+  const { events, isError, error } = inHand?.place === place ? inHand : latest;
+  const { retry } = read;
   const router = useRouter();
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -167,6 +176,7 @@ export function CalendarPage() {
         ) : (
           <LoadFailure error={error} onRetry={again} />
         ))}
+      {moves.refusal && <p role="alert">{moves.refusal}</p>}
       {!events && !isError && <p>Loading…</p>}
       {events?.length === 0 && !isError && <p>{words.none}</p>}
       {events &&
@@ -180,11 +190,26 @@ export function CalendarPage() {
         ) : (
           // A new one for each day or week, which opens at the right hour.
           <HourGrid
-            key={placeQuery(shown)}
+            key={place}
             days={days}
             today={today}
             events={events}
             shown={shown}
+            saving={moves.saving}
+            onHold={(holding) => {
+              moves.hold(holding);
+              setInHand(holding ? { ...latest, place } : undefined);
+            }}
+            onDrop={(item, times) => {
+              const { timezone } = item;
+              const { startLocal, endLocal } = times;
+              // The times go together. A reminder has no end.
+              void moves.move(item, times, {
+                timezone,
+                startLocal,
+                ...(endLocal && { endLocal }),
+              });
+            }}
           />
         ))}
     </>
