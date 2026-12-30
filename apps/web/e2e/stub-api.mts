@@ -18,6 +18,15 @@ export type Behaviour = {
   login: "ok" | "badCredentials" | "tooManyAttempts" | "fails";
   me: "ok" | "fails" | "hold";
   logout: "ok" | "fails";
+  // Settings and categories: reading them, and changing them.
+  reads: "ok" | "fails";
+  writes: "ok" | "fails" | "hold";
+};
+
+// What the account has, which a test can also set.
+export type Data = {
+  timezone: string;
+  categories: Schemas["Category"][];
 };
 
 export type RecordedRequest = {
@@ -39,9 +48,31 @@ const usual: Behaviour = {
   login: "ok",
   me: "ok",
   logout: "ok",
+  reads: "ok",
+  writes: "ok",
 };
 
+// A new account's categories.
+const startingData = (): Data => ({
+  timezone: "America/Vancouver",
+  categories: [
+    category("School", "#2563eb", true),
+    category("Work", "#b45309", true),
+    category("Personal", "#7c3aed", false),
+    category("Health", "#15803d", false),
+  ],
+});
+
+function category(
+  name: string,
+  color: string,
+  countsTowardWorkload: boolean,
+): Schemas["Category"] {
+  return { id: randomUUID(), name, color, countsTowardWorkload };
+}
+
 let behaviour = { ...usual };
+let data = startingData();
 let recorded: RecordedRequest[] = [];
 // What to do with each held request once a test releases it.
 let held: (() => void)[] = [];
@@ -196,6 +227,151 @@ function logOut(response: ServerResponse, session: string | undefined) {
   response.end();
 }
 
+function sendJson(response: ServerResponse, status: number, body: object) {
+  response.writeHead(status, {
+    "Content-Type": "application/json",
+    "X-Request-Id": requestId,
+  });
+  response.end(JSON.stringify(body));
+}
+
+function sendInvalid(
+  response: ServerResponse,
+  fieldErrors: Schemas["FieldError"][],
+) {
+  sendProblem(
+    response,
+    422,
+    "INVALID_FIELDS",
+    "Some fields need attention",
+    fieldErrors,
+  );
+}
+
+// A region name such as America/Vancouver, not an offset such as +02:00.
+function isZone(name: string) {
+  if (/^[+-]/.test(name)) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function changePreferences(response: ServerResponse, body: string) {
+  const { timezone } = JSON.parse(body) as Schemas["PreferencesChange"];
+  if (timezone != null) {
+    if (!isZone(timezone)) {
+      return sendInvalid(response, [
+        {
+          field: "timezone",
+          code: "INVALID_FORMAT",
+          message: "Choose a time zone from the list",
+        },
+      ]);
+    }
+    data.timezone = timezone;
+  }
+  sendJson(response, 200, { timezone: data.timezone });
+}
+
+// Creates when there is no "existing", and otherwise changes it. An omitted or
+// null field is left alone.
+function saveCategory(
+  response: ServerResponse,
+  body: string,
+  existing?: Schemas["Category"],
+) {
+  const change = JSON.parse(body) as Schemas["CategoryChange"];
+  const errors: Schemas["FieldError"][] = [];
+  const name = change.name?.normalize("NFC").trim();
+  const color = change.color?.toLowerCase();
+
+  if (name === "") {
+    errors.push({ field: "name", code: "REQUIRED", message: "Enter a name" });
+  } else if (name && [...name].length > 50) {
+    errors.push({
+      field: "name",
+      code: "TOO_LONG",
+      message: "Use at most 50 characters",
+    });
+  } else if (
+    name &&
+    data.categories.some(
+      (one) =>
+        one !== existing && one.name.toLowerCase() === name.toLowerCase(),
+    )
+  ) {
+    errors.push({
+      field: "name",
+      code: "ALREADY_USED",
+      message: "You already have a category with this name",
+    });
+  }
+  if (color !== undefined && !/^#[0-9a-f]{6}$/.test(color)) {
+    errors.push({
+      field: "color",
+      code: "INVALID_FORMAT",
+      message: "Choose a color",
+    });
+  }
+  if (errors.length > 0) return sendInvalid(response, errors);
+
+  const saved = existing ?? category("", "", false);
+  saved.name = name ?? saved.name;
+  saved.color = color ?? saved.color;
+  saved.countsTowardWorkload =
+    change.countsTowardWorkload ?? saved.countsTowardWorkload;
+  if (!existing) data.categories.push(saved);
+  sendJson(response, existing ? 200 : 201, saved);
+}
+
+// Everything under /preferences and /categories, all of which needs a session.
+function settings(
+  response: ServerResponse,
+  session: string | undefined,
+  method: string,
+  path: string,
+  body: string,
+) {
+  if (!session || !sessions.has(session)) return sendUnauthenticated(response);
+
+  const answer = () => {
+    const way = method === "GET" ? behaviour.reads : behaviour.writes;
+    if (way === "fails") return sendProxyError(response);
+
+    if (path === "/api/v1/preferences") {
+      if (method === "GET") {
+        return sendJson(response, 200, { timezone: data.timezone });
+      }
+      if (method === "PATCH") return changePreferences(response, body);
+    } else if (path === "/api/v1/categories") {
+      if (method === "GET") {
+        const byName = data.categories.toSorted((a, b) =>
+          a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
+        );
+        return sendJson(response, 200, byName);
+      }
+      if (method === "POST") return saveCategory(response, body);
+    } else {
+      const id = path.slice("/api/v1/categories/".length);
+      const found = data.categories.find((one) => one.id === id);
+      if (method === "PATCH" || method === "DELETE") {
+        if (!found) {
+          return sendProblem(response, 404, "NOT_FOUND", "Not found");
+        }
+        if (method === "PATCH") return saveCategory(response, body, found);
+        data.categories = data.categories.filter((one) => one !== found);
+        return response.writeHead(204).end();
+      }
+    }
+    response.writeHead(404).end();
+  };
+  if (method !== "GET" && behaviour.writes === "hold") held.push(answer);
+  else answer();
+}
+
 createServer((request, response) => {
   const method = request.method ?? "";
   const path = request.url ?? "";
@@ -211,7 +387,13 @@ createServer((request, response) => {
         response.writeHead(200, { "Content-Type": "application/json" });
         return response.end(JSON.stringify(recorded));
       }
-      if (path === "/__stub/behaviour") {
+      if (path === "/__stub/data") {
+        if (method === "GET") {
+          response.writeHead(200, { "Content-Type": "application/json" });
+          return response.end(JSON.stringify(data));
+        }
+        Object.assign(data, JSON.parse(body));
+      } else if (path === "/__stub/behaviour") {
         Object.assign(behaviour, JSON.parse(body));
       } else if (path === "/__stub/release") {
         releaseHeld();
@@ -220,6 +402,7 @@ createServer((request, response) => {
       } else if (path === "/__stub/reset") {
         releaseHeld();
         behaviour = { ...usual };
+        data = startingData();
         recorded = [];
         sessions.clear();
       }
@@ -236,6 +419,10 @@ createServer((request, response) => {
       if (!token) response.setHeader("Set-Cookie", csrfCookie());
     } else if (!token || request.headers["x-xsrf-token"] !== token) {
       return sendProblem(response, 403, "CSRF_INVALID", "Reload and retry");
+    }
+
+    if (/^\/api\/v1\/(preferences$|categories(\/|$))/.test(path)) {
+      return settings(response, session, method, path, body);
     }
 
     switch (`${method} ${path}`) {

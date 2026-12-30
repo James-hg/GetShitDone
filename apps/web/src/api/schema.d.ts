@@ -155,8 +155,8 @@ export interface components {
             password: string;
             /** @description Trimmed by the server. 1 to 100 characters */
             displayName: string;
-            /** @description Required, although listed as optional until PREF-01W sends it. A region name such as `America/Vancouver`. An offset such as `+02:00` is refused */
-            timezone?: string;
+            /** @description A region name such as `America/Vancouver`. An offset such as `+02:00` is refused */
+            timezone: string;
         };
         LoginRequest: {
             email: string;

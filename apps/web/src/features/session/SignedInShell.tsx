@@ -1,10 +1,18 @@
 "use client";
 
+import { QueryClientProvider } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { onSignedOut } from "@/api/client";
+import { newQueryClient } from "./queryClient";
 import { replacePage } from "./replacePage";
 import { type Account, logOut } from "./session";
 import { SessionGate } from "./SessionGate";
@@ -13,6 +21,7 @@ import styles from "./SignedInShell.module.css";
 const PAGES = [
   { href: "/", label: "Today" },
   { href: "/calendar", label: "Calendar" },
+  { href: "/settings", label: "Settings" },
 ];
 
 // The frame around every page that needs a session: header, navigation, and the
@@ -26,6 +35,22 @@ export function SignedInShell({ children }: { children: ReactNode }) {
   const [logout, setLogout] = useState<"idle" | "sending" | "failed">("idle");
   // Set for as long as logging out decides where to go.
   const loggingOut = useRef(false);
+  // Everything read from the server is held here, and nowhere that outlives the
+  // page. It is emptied whenever private content leaves the screen.
+  const [queryClient] = useState(newQueryClient);
+  const accountId = useRef<string | null>(null);
+
+  const handleAccount = useCallback(
+    (next: Account) => {
+      // Someone else may have logged in from another tab since the last check.
+      if (accountId.current && accountId.current !== next.id) {
+        queryClient.clear();
+      }
+      accountId.current = next.id;
+      setAccount(next);
+    },
+    [queryClient],
+  );
 
   useEffect(
     () =>
@@ -40,16 +65,24 @@ export function SignedInShell({ children }: { children: ReactNode }) {
 
   // An effect runs after the render that removed the private content.
   useEffect(() => {
-    if (leaveTo) replacePage(leaveTo);
-  }, [leaveTo]);
+    if (!leaveTo) return;
+    queryClient.clear();
+    replacePage(leaveTo);
+  }, [leaveTo, queryClient]);
 
   // The browser may keep this page and bring it back on Back, just as it was.
   // flushSync changes the screen at once, not at React's next chance.
   useEffect(() => {
-    const hide = () => flushSync(() => setPutAway(true));
+    // Removed from the screen first, so that nothing is left watching the cache.
+    const hide = () => {
+      flushSync(() => setPutAway(true));
+      queryClient.clear();
+    };
     const restore = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
       loggingOut.current = false;
+      // Before anything shows again, in case there was no pagehide.
+      queryClient.clear();
       flushSync(() => {
         setAccount(null);
         setLeaveTo(null);
@@ -64,7 +97,7 @@ export function SignedInShell({ children }: { children: ReactNode }) {
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("pageshow", restore);
     };
-  }, []);
+  }, [queryClient]);
 
   async function handleLogOut() {
     if (loggingOut.current) return;
@@ -122,9 +155,14 @@ export function SignedInShell({ children }: { children: ReactNode }) {
         ))}
       </nav>
       <main className={styles.main}>
-        <SessionGate key={`${pathname} ${restores}`} onAccount={setAccount}>
-          {children}
-        </SessionGate>
+        <QueryClientProvider client={queryClient}>
+          <SessionGate
+            key={`${pathname} ${restores}`}
+            onAccount={handleAccount}
+          >
+            {children}
+          </SessionGate>
+        </QueryClientProvider>
       </main>
     </div>
   );

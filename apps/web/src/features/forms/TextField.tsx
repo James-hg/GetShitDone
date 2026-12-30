@@ -3,7 +3,7 @@ import styles from "./forms.module.css";
 export type Field<Name extends string> = {
   name: Name;
   label: string;
-  type: "email" | "text" | "password";
+  type: "email" | "text" | "password" | "color";
   autoComplete: string;
   emptyMessage: string;
   hint?: string;
@@ -14,20 +14,27 @@ export type Errors<Name extends string> = Partial<Record<Name, string[]>>;
 export function TextField<Name extends string>({
   field,
   messages,
+  idPrefix = "",
+  defaultValue,
 }: {
   field: Field<Name>;
   messages?: string[];
+  // Needed where a page has more than one form with the same field names.
+  idPrefix?: string;
+  defaultValue?: string;
 }) {
-  const hintId = field.hint ? `${field.name}-hint` : undefined;
-  const errorId = messages ? `${field.name}-error` : undefined;
+  const id = `${idPrefix}${field.name}`;
+  const hintId = field.hint ? `${id}-hint` : undefined;
+  const errorId = messages ? `${id}-error` : undefined;
   return (
     <div className={styles.field}>
-      <label htmlFor={field.name}>{field.label}</label>
+      <label htmlFor={id}>{field.label}</label>
       {field.hint && <span id={hintId}>{field.hint}</span>}
       <input
-        id={field.name}
+        id={id}
         name={field.name}
         type={field.type}
+        defaultValue={defaultValue}
         autoComplete={field.autoComplete}
         required
         aria-invalid={messages ? true : undefined}

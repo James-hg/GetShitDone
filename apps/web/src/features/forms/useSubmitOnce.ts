@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-const STARTING_UP_AFTER_MS = 5000;
+export const STARTING_UP_AFTER_MS = 5000;
 
 // Lets one request be out at a time, and says when it has taken long enough to
 // explain that the server is starting up.

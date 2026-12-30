@@ -35,14 +35,17 @@ for (const { name, size, wide } of layouts) {
       const main = await box(page, "main");
       const today = await box(page, 'nav a[href="/"]');
       const calendar = await box(page, 'nav a[href="/calendar"]');
+      const settings = await box(page, 'nav a[href="/settings"]');
 
       if (wide) {
         expect(nav.x + nav.width).toBeLessThanOrEqual(main.x);
         expect(calendar.y).toBeGreaterThan(today.y);
+        expect(settings.y).toBeGreaterThan(calendar.y);
       } else {
         expect(nav.y).toBeGreaterThanOrEqual(main.y + main.height);
         expect(nav.y + nav.height).toBeCloseTo(size.height, 0);
         expect(calendar.x).toBeGreaterThan(today.x);
+        expect(settings.x).toBeGreaterThan(calendar.x);
       }
       const width = await page.evaluate(
         () => document.documentElement.scrollWidth,
@@ -62,13 +65,25 @@ for (const { name, size, wide } of layouts) {
       await expect(link(page, "Today")).toHaveAttribute("aria-current", "page");
       await expect(link(page, "Calendar")).not.toHaveAttribute("aria-current");
 
-      // Log out, Today, Calendar.
+      // Log out, Today, Calendar, Settings.
       await page.keyboard.press(tab);
       await expect(page.getByRole("button", { name: "Log out" })).toBeFocused();
       await page.keyboard.press(tab);
       await expect(link(page, "Today")).toBeFocused();
       await page.keyboard.press(tab);
       await expect(link(page, "Calendar")).toBeFocused();
+      await page.keyboard.press(tab);
+      await expect(link(page, "Settings")).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL("/settings");
+      await expect(heading(page, "Settings")).toBeVisible();
+      await expect(page).toHaveTitle("Settings · GetShitDone");
+      await expect(link(page, "Settings")).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+
+      await link(page, "Calendar").focus();
       await page.keyboard.press("Enter");
 
       await expect(page).toHaveURL("/calendar");

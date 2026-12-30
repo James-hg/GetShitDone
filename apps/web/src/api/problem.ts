@@ -18,3 +18,10 @@ export function requestIdOf(
     undefined
   );
 }
+
+// Thrown where a failure has to travel as an exception, as in a query.
+export class RequestFailed extends Error {
+  constructor(readonly requestId?: string) {
+    super("The request failed");
+  }
+}
