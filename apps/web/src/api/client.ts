@@ -15,16 +15,26 @@ function csrfToken(): string | undefined {
   return CSRF_COOKIES.map((name) => cookies.get(name)).find(Boolean);
 }
 
+// Safari can show a page a new cookie a moment after the answer that set it.
+const COOKIE_WAIT_MS = 1_000;
+
+async function newCsrfToken(): Promise<string | undefined> {
+  // Any GET sets the cookie, even one that answers 401.
+  await api.GET("/me");
+  const end = Date.now() + COOKIE_WAIT_MS;
+  while (!csrfToken() && Date.now() < end) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  return csrfToken();
+}
+
 // The API refuses a change unless a header repeats the value of its CSRF cookie.
 // Another site can send our cookies but cannot read them.
 const csrf: Middleware = {
   async onRequest({ request }) {
     if (!CHANGING_METHODS.has(request.method)) return;
 
-    // Any GET sets the cookie, even one that answers 401.
-    if (!csrfToken()) await api.GET("/me");
-
-    const token = csrfToken();
+    const token = csrfToken() ?? (await newCsrfToken());
     if (token) request.headers.set("X-XSRF-TOKEN", token);
     return request;
   },
