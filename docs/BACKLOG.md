@@ -6,7 +6,9 @@ Ticket ids ending in `A` belong to the API developer and `W` to the Web develope
 
 ## Now
 
-**Wave 4, first half:** changing, moving, deleting and undoing. [CAL-03A](tickets/CAL-03A.md) and [CAL-03W](tickets/CAL-03W.md).
+**Wave 4, second half.** The API developer builds [CAL-09A](tickets/CAL-09A.md), then [CAL-08A](tickets/CAL-08A.md). The Web developer builds [CAL-09W](tickets/CAL-09W.md), [CAL-07W](tickets/CAL-07W.md), then [CAL-10W](tickets/CAL-10W.md).
+
+The first half is complete ([CAL-03A](tickets/CAL-03A.md), [CAL-03W](tickets/CAL-03W.md)). On 30 December 2026, with the real web app, API and PostgreSQL in Chromium and WebKit, an event was moved and put back with Undo. A second tab with an old copy was refused, and showed both versions. A deletion and a change whose answers were lost succeeded when sent again. A deleted category came back with its events. Another account could neither open the event nor use its Undo.
 
 Wave 0 is complete ([ENV-01A](tickets/ENV-01A.md), [ENV-01W](tickets/ENV-01W.md)). On 27 December 2026 both apps ran together from a fresh clone.
 
@@ -16,9 +18,9 @@ Wave 2 is built ([PREF-01A](tickets/PREF-01A.md), [PREF-01W](tickets/PREF-01W.md
 
 Wave 3 is complete ([CAL-01A](tickets/CAL-01A.md), [CAL-01W](tickets/CAL-01W.md), [CAL-02A](tickets/CAL-02A.md), [CAL-02W](tickets/CAL-02W.md)). On 29 December 2026, with the real web app, API and PostgreSQL in Chromium and WebKit, "Java lecture" was saved again after its first answer was lost, and appeared once in Today and once in Week. A device in Toronto showed it at 11:00 with 09:00 beside it. Another account saw nothing.
 
-**Known limits:** a saved event cannot be changed until wave 4. The Add event page needs HTTPS or `localhost`. After adding an event in another time zone near midnight on Sunday, Calendar can open on the week beside it. One browser test, where Today did not appear after logging in, failed once in CI without an explanation. If the server refused a device's time zone, that person could not register, because the form shows the zone but cannot change it. After a failed session check, "Try again" loses keyboard focus.
+**Known limits:** The Add event page needs HTTPS or `localhost`. After adding an event in another time zone near midnight on Sunday, Calendar can open on the week beside it. If the server refused a device's time zone, that person could not register, because the form shows the zone but cannot change it. After a failed session check, "Try again" loses keyboard focus.
 
-**Next for the leads:** the contract and tickets for the second half of wave 4. OPS-01 waits for James to create the hosting accounts.
+**Next for the leads:** the wave 5 design, for James to accept once wave 4 is complete. OPS-01 waits for James to create the hosting accounts.
 
 ## Waves
 

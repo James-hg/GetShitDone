@@ -11,6 +11,10 @@ import type { components } from "../src/api/schema";
 
 type Schemas = components["schemas"];
 
+// Stopgap until CAL-09W: only events with times.
+type Times = { timezone: string; startLocal: string; endLocal: string };
+export type Item = Schemas["Item"] & Times;
+
 // How each operation answers. A test changes only what it needs.
 export type Behaviour = {
   register:
@@ -37,7 +41,7 @@ export type Behaviour = {
 export type Data = {
   timezone: string;
   categories: Schemas["Category"][];
-  items: Schemas["Item"][];
+  items: Item[];
 };
 
 export type RecordedRequest = {
@@ -104,7 +108,7 @@ type Kept = {
   undone: boolean;
   // Each item as it was, and the version it must still have. "after" is null
   // where the item was deleted.
-  items: { before: Schemas["Item"]; after: number | null }[];
+  items: { before: Item; after: number | null }[];
   category?: Schemas["Category"];
 };
 // Every one of them, by its token. As in the API, a later change does not
@@ -653,7 +657,7 @@ function createItem(
   if (typeof key !== "string" || !UUID.test(key)) {
     return sendProblem(response, 400, "BAD_REQUEST", "Send an Idempotency-Key");
   }
-  const sent = JSON.parse(body) as Schemas["NewItem"];
+  const sent = JSON.parse(body) as Schemas["NewItem"] & Times;
   const title = sent.title.normalize("NFC").trim();
   const categoryId = sent.categoryId ?? null;
   const digest = createHash("sha256")
@@ -672,7 +676,7 @@ function createItem(
     )
     .digest("hex");
 
-  const send = (item: Schemas["Item"]) => {
+  const send = (item: Item) => {
     response.writeHead(201, {
       "Content-Type": "application/json",
       Location: `/api/v1/items/${item.id}`,
@@ -700,10 +704,13 @@ function createItem(
   // A refused request does not use up its key.
   if (errors.length > 0) return sendInvalid(response, errors);
 
-  const item: Schemas["Item"] = {
+  const item: Item = {
     id: randomUUID(),
     type: "EVENT",
     title,
+    allDay: false,
+    startDate: null,
+    endDate: null,
     timezone: sent.timezone,
     startLocal: sent.startLocal,
     endLocal: sent.endLocal,
@@ -757,11 +764,7 @@ const notFound = (response: ServerResponse) =>
 const changedSince = (response: ServerResponse) =>
   sendProblem(response, 412, "CHANGED_SINCE", "Changed since that version");
 
-function sendChanged(
-  response: ServerResponse,
-  item: Schemas["Item"],
-  body: object,
-) {
+function sendChanged(response: ServerResponse, item: Item, body: object) {
   if (behaviour.items === "loseAnswer") return sendProxyError(response);
   response.setHeader("ETag", `"${item.version}"`);
   sendJson(response, 200, body);
@@ -790,7 +793,7 @@ function changeItem(
     );
   }
 
-  const next: Schemas["Item"] = { ...item };
+  const next: Item = { ...item };
   if (sent.title !== undefined) next.title = sent.title.normalize("NFC").trim();
   next.timezone = sent.timezone ?? item.timezone;
   next.startLocal = sent.startLocal ?? item.startLocal;
@@ -809,7 +812,7 @@ function changeItem(
   }
 
   // Nothing different succeeds whatever the version, and does not raise it.
-  const same = (Object.keys(next) as (keyof Schemas["Item"])[]).every(
+  const same = (Object.keys(next) as (keyof Item)[]).every(
     (field) => next[field] === item[field],
   );
   // Sent again from the version just before, it gets the same undo.
@@ -942,6 +945,9 @@ function sendOccurrences(response: ServerResponse, query: URLSearchParams) {
       type: "EVENT",
       title: item.title,
       categoryId: item.categoryId,
+      allDay: false,
+      startDate: null,
+      endDate: null,
       startAt: written(start, zone),
       endAt: written(end, zone),
       timezone: item.timezone,

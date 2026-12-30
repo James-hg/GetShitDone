@@ -277,7 +277,7 @@ paths:
   /items:
     post:
       operationId: createItem
-      summary: Save a new event
+      summary: Save a new item
       description: |
         Sending the same `Idempotency-Key` and the same details again returns the first item, with
         201 as before. The same key with different details is 409 `ALREADY_SAVED`. A refused request
@@ -452,8 +452,10 @@ paths:
       operationId: listOccurrences
       summary: What appears between two dates
       description: |
-        Everything that overlaps the dates, by start, then end, then title. Something that ends
-        exactly as the first date begins, or starts exactly as the last one ends, is left out.
+        Everything that overlaps the dates, by start, then end, then title. An all-day item comes
+        before whatever has a time on its first day. Something that ends exactly as the first date
+        begins, or starts exactly as the last one ends, is left out. A reminder exactly as the first
+        date begins is included.
         A range of no days, or of more than 62, is `OUT_OF_RANGE` on `to`. An unknown zone is
         `INVALID_FORMAT` on `zone`. More than 5,000 results is `TOO_MANY_RESULTS`.
       parameters:
@@ -666,26 +668,47 @@ components:
 
     NewItem:
       type: object
-      required: [type, title, timezone, startLocal, endLocal]
+      description: |
+        What says when depends on the kind. A field that the kind does not have is omitted or null,
+        otherwise it is `NOT_ALLOWED`. One that is missing is `REQUIRED`.
+
+        | Kind | `allDay` false or omitted | `allDay` true |
+        |---|---|---|
+        | `EVENT` | `timezone`, `startLocal`, `endLocal` | `startDate`, `endDate` |
+        | `WORK_BLOCK`, `FREE_BLOCK` | `timezone`, `startLocal`, `endLocal` | `NOT_ALLOWED` on `allDay` |
+        | `REMINDER` | `timezone`, `startLocal` | `startDate`, `endDate`, for one day |
+      required: [type, title]
       properties:
         type:
           type: string
-          enum: [EVENT]
+          enum: [EVENT, WORK_BLOCK, FREE_BLOCK, REMINDER]
           description: Missing is `REQUIRED`. Anything else is `INVALID_FORMAT`
         title:
           type: string
           description: Trimmed by the server. 1 to 255 characters, without line breaks or other
             control characters
+        allDay:
+          type: [boolean, "null"]
+          description: Omitted or null is false
+        startDate:
+          type: [string, "null"]
+          format: date
+          description: The first day. From the year 2000 to 2100. In no time zone
+        endDate:
+          type: [string, "null"]
+          format: date
+          description: The day after the last one. `NOT_AFTER_START` if it is not later than
+            `startDate`. `OUT_OF_RANGE` for a reminder of more than one day
         timezone:
-          type: string
+          type: [string, "null"]
           description: A region name such as `America/Vancouver`
         startLocal:
-          type: string
+          type: [string, "null"]
           description: Date and time as on a clock in `timezone`, without an offset, in whole minutes,
             such as `2027-01-04T09:00`. From the year 2000 to 2100. A time that happens twice means
             the earlier one. A time the clocks skip is `TIME_DOES_NOT_EXIST`
         endLocal:
-          type: string
+          type: [string, "null"]
           description: As `startLocal`. `NOT_AFTER_START` if it is not later
         categoryId:
           type: [string, "null"]
@@ -693,10 +716,12 @@ components:
           description: "`UNKNOWN` if the account has no such category"
         countsTowardWorkload:
           type: [boolean, "null"]
-          description: Omitted or null takes the category's setting, or false without a category
+          description: Omitted or null takes the category's setting. Without a category it is true for
+            a Work Block and false for an event. Always false for the other kinds, whatever is sent
         blocksAvailability:
           type: [boolean, "null"]
-          description: Omitted or null is true
+          description: Omitted or null is true for an event with times and false for an all-day one.
+            Always true for blocks and false for reminders, whatever is sent
         description:
           type: [string, "null"]
           description: Plain text. At most 5,000 characters. Line breaks and tabs are allowed, and
@@ -708,30 +733,45 @@ components:
     ItemChange:
       type: object
       description: |
-        `startLocal`, `endLocal` and `timezone` go together: sending one without the others is
-        `REQUIRED` on those missing. If all three equal what is saved, the times stay exactly as
-        they are.
+        The fields that say when go together: `allDay`, `startDate`, `endDate`, `timezone`,
+        `startLocal` and `endLocal`. Sending any of them replaces them all, by the rules of
+        `NewItem`. If they equal what is saved, the times stay exactly as they are.
+
+        Changing `type` alone keeps when it is. If that does not fit the new kind, it is
+        `NOT_ALLOWED` on `type`.
       properties:
+        type:
+          type: string
+          enum: [EVENT, WORK_BLOCK, FREE_BLOCK, REMINDER]
+        allDay:
+          type: [boolean, "null"]
+        startDate:
+          type: [string, "null"]
+          format: date
+        endDate:
+          type: [string, "null"]
+          format: date
         title:
           type: string
           description: As in `NewItem`. Null is `REQUIRED`
         timezone:
-          type: string
+          type: [string, "null"]
         startLocal:
-          type: string
+          type: [string, "null"]
         endLocal:
-          type: string
+          type: [string, "null"]
         categoryId:
           type: [string, "null"]
           format: uuid
           description: Null removes the category
         countsTowardWorkload:
           type: [boolean, "null"]
-          description: Null takes the category's setting afresh. So does omitting it when the category
-            changes
+          description: Null takes the setting afresh, as for a new item. So does omitting it when the
+            category or the kind changes
         blocksAvailability:
           type: [boolean, "null"]
-          description: Null is true
+          description: Null takes the setting afresh, as for a new item. So does omitting it when the
+            kind or `allDay` changes
         description:
           type: [string, "null"]
         location:
@@ -777,10 +817,15 @@ components:
 
     Item:
       type: object
+      description: An all-day item has dates, and null in `timezone` and every time. A reminder at a
+        time has null in `endLocal` and `endAt`.
       required:
         - id
         - type
         - title
+        - allDay
+        - startDate
+        - endDate
         - timezone
         - startLocal
         - endLocal
@@ -800,21 +845,31 @@ components:
           $ref: "#/components/schemas/Version"
         type:
           type: string
-          enum: [EVENT]
+          enum: [EVENT, WORK_BLOCK, FREE_BLOCK, REMINDER]
         title:
           type: string
+        allDay:
+          type: boolean
+        startDate:
+          type: [string, "null"]
+          format: date
+          description: Only when all-day. In no time zone
+        endDate:
+          type: [string, "null"]
+          format: date
+          description: Only when all-day. The day after the last one
         timezone:
-          type: string
+          type: [string, "null"]
         startLocal:
-          type: string
+          type: [string, "null"]
         endLocal:
-          type: string
+          type: [string, "null"]
         startAt:
-          type: string
+          type: [string, "null"]
           format: date-time
           description: In the item's own zone, such as `2027-01-04T09:00:00-07:00`
         endAt:
-          type: string
+          type: [string, "null"]
           format: date-time
         categoryId:
           type: [string, "null"]
@@ -836,12 +891,17 @@ components:
 
     Occurrence:
       type: object
+      description: As with `Item`, an all-day one has dates and no times, and a reminder at a time has
+        no end.
       required:
         - itemId
         - occurrenceKey
         - type
         - title
         - categoryId
+        - allDay
+        - startDate
+        - endDate
         - startAt
         - endAt
         - timezone
@@ -860,28 +920,38 @@ components:
           description: Tells the occurrences of one item apart. Do not read a meaning into it
         type:
           type: string
-          enum: [EVENT]
+          enum: [EVENT, WORK_BLOCK, FREE_BLOCK, REMINDER]
         title:
           type: string
         categoryId:
           type: [string, "null"]
           format: uuid
+        allDay:
+          type: boolean
+        startDate:
+          type: [string, "null"]
+          format: date
+          description: Only when all-day. In no time zone
+        endDate:
+          type: [string, "null"]
+          format: date
+          description: Only when all-day. The day after the last one
         startAt:
-          type: string
+          type: [string, "null"]
           format: date-time
           description: In the zone that was asked for, always with seconds and an offset, such as
             `2027-01-04T11:00:00-05:00`. Show its clock reading as it is, without converting
         endAt:
-          type: string
+          type: [string, "null"]
           format: date-time
         timezone:
-          type: string
+          type: [string, "null"]
           description: The item's own zone
         startLocal:
-          type: string
+          type: [string, "null"]
           description: The clock reading in the item's own zone, such as `2027-01-04T09:00`
         endLocal:
-          type: string
+          type: [string, "null"]
         location:
           type: [string, "null"]
 
@@ -922,6 +992,7 @@ components:
             - OUT_OF_RANGE
             - NOT_AFTER_START
             - TIME_DOES_NOT_EXIST
+            - NOT_ALLOWED
         suggestion:
           type: string
           description: Only with `TIME_DOES_NOT_EXIST`. The time moved later by as
