@@ -30,6 +30,7 @@ import java.util.stream.Stream;
 final class ArchitectureRules {
 
   private static final String DOMAIN = "..getshitdone.*.domain..";
+  private static final String RECURRENCE = "..getshitdone.*.domain.recurrence..";
   private static final String APPLICATION = "..getshitdone.*.application..";
   private static final String WEB = "..getshitdone..web..";
   private static final String INFRASTRUCTURE = "..getshitdone..infrastructure..";
@@ -208,6 +209,16 @@ final class ArchitectureRules {
           .dependOnClassesThat()
           .resideInAPackage(WEB);
 
+  /** Rule 11. The calculation of repeating dates knows nothing of items, so it stands alone. */
+  static final ArchRule RECURRENCE_KNOWS_NOTHING_OF_ITEMS =
+      classes()
+          .that()
+          .resideInAPackage(RECURRENCE)
+          .should()
+          .onlyDependOnClassesThat(
+              JavaClass.Predicates.resideInAnyPackage(
+                  "java..", RECURRENCE, "..getshitdone.shared"));
+
   /**
    * Rule 6. Looks at accesses, not only calls, so that a method reference such as {@code
    * Instant::now} is caught too.
@@ -233,7 +244,8 @@ final class ArchitectureRules {
     REPOSITORIES_ASK_FOR_THE_OWNER_FIRST,
     APPLICATION_USES_LITTLE_OF_SPRING_AND_NO_HTTP,
     ROOT_PACKAGES_ARE_PLAIN_INTERFACES,
-    INFRASTRUCTURE_AVOIDS_WEB
+    INFRASTRUCTURE_AVOIDS_WEB,
+    RECURRENCE_KNOWS_NOTHING_OF_ITEMS
   };
 
   private ArchitectureRules() {}

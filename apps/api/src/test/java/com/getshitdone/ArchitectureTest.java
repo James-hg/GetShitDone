@@ -9,6 +9,7 @@ import static com.getshitdone.ArchitectureRules.INFRASTRUCTURE_AVOIDS_WEB;
 import static com.getshitdone.ArchitectureRules.MODULES_EXPOSE_ONLY_THEIR_ROOT_PACKAGE;
 import static com.getshitdone.ArchitectureRules.MODULES_FOLLOW_THE_ARROWS;
 import static com.getshitdone.ArchitectureRules.MODULES_HAVE_NO_CYCLES;
+import static com.getshitdone.ArchitectureRules.RECURRENCE_KNOWS_NOTHING_OF_ITEMS;
 import static com.getshitdone.ArchitectureRules.REPOSITORIES_ASK_FOR_THE_OWNER_FIRST;
 import static com.getshitdone.ArchitectureRules.ROOT_PACKAGES_ARE_PLAIN_INTERFACES;
 import static com.getshitdone.ArchitectureRules.WEB_AVOIDS_PERSISTENCE;
@@ -28,6 +29,8 @@ import archfixtures.getshitdone.calendar.domain.BadDomain;
 import archfixtures.getshitdone.calendar.domain.NamedJdkItem;
 import archfixtures.getshitdone.calendar.domain.PlainItem;
 import archfixtures.getshitdone.calendar.domain.SpringAwareItem;
+import archfixtures.getshitdone.calendar.domain.recurrence.ItemAwareRule;
+import archfixtures.getshitdone.calendar.domain.recurrence.PlainRule;
 import archfixtures.getshitdone.calendar.infrastructure.ItemEntity;
 import archfixtures.getshitdone.calendar.infrastructure.PeekingRepository;
 import archfixtures.getshitdone.calendar.web.BadControllers;
@@ -75,6 +78,7 @@ class ArchitectureTest {
             CalendarApi.class,
             PlainItem.class,
             NamedJdkItem.class,
+            PlainRule.class,
             ItemService.class,
             ItemRepository.class,
             RequiresCallersTransaction.class,
@@ -196,6 +200,11 @@ class ArchitectureTest {
   @Test
   void infrastructureUsingTheWebLayerIsCaught() {
     assertCaught(INFRASTRUCTURE_AVOIDS_WEB, PeekingRepository.class);
+  }
+
+  @Test
+  void recurrenceKnowingAboutItemsIsCaught() {
+    assertCaught(RECURRENCE_KNOWS_NOTHING_OF_ITEMS, ItemAwareRule.class);
   }
 
   /**

@@ -255,6 +255,7 @@ ArchUnit runs with the ordinary unit tests, so a forbidden import fails CI.
 | 8 | From Spring, `application` uses only `@Service` and `@Transactional`, with that annotation's own `Propagation` and `Isolation`. It uses no HTTP types |
 | 9 | A module's root package does not depend on its own sub-packages, Spring or JPA |
 | 10 | `infrastructure` never depends on `web` |
+| 11 | `domain.recurrence` depends only on the JDK, `shared` and itself |
 
 Each rule is paired with a deliberately bad class to prove it can fail. Otherwise a mistyped package name could leave a rule checking nothing.
 
@@ -267,7 +268,7 @@ Two lessons from building them:
 
 ArchUnit fails a rule that matches no classes, so the production checks allow an empty match until each layer exists. The bad classes still prove the rules work.
 
-Rules 1 to 6 are enforced since ENV-01A, rules 8 to 10 since ID-01A, and rule 7 since PREF-01A.
+Rules 1 to 6 are enforced since ENV-01A, rules 8 to 10 since ID-01A, rule 7 since PREF-01A, and rule 11 since CAL-08A.
 
 ## 8. Problems found in the handoff
 
