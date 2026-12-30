@@ -16,7 +16,9 @@ public record FieldError(String field, Code code, String message, String suggest
     UNKNOWN,
     OUT_OF_RANGE,
     NOT_AFTER_START,
-    TIME_DOES_NOT_EXIST
+    TIME_DOES_NOT_EXIST,
+    /** The thing does not have this field. */
+    NOT_ALLOWED
   }
 
   public FieldError(String field, Code code, String message) {

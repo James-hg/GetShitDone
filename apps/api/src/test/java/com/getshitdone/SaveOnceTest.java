@@ -77,6 +77,9 @@ class SaveOnceTest extends ItemTest {
     "blocksAvailability,   true",
     "description,          Notes",
     "location,             Room 1",
+    "allDay,               false",
+    "startDate,            2027-01-04",
+    "endDate,              2027-01-05",
     "type,                 TASK"
   })
   void theSameKeyWithOtherDetailsIsRefused(String field, String value) {

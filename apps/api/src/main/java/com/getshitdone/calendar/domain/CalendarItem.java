@@ -3,25 +3,16 @@ package com.getshitdone.calendar.domain;
 import com.getshitdone.shared.Failure;
 import com.getshitdone.shared.FieldError;
 import com.getshitdone.shared.FieldErrors;
-import com.getshitdone.shared.RegionZone;
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-/** A saved event: when it starts on the clock, and how long it lasts. */
+/** A saved item of any kind, and when it is. */
 public final class CalendarItem {
-
-  private static final int FIRST_YEAR = 2000;
-  private static final int LAST_YEAR = 2100;
 
   private final UUID id;
   private final String title;
   private final ItemType type;
-  private final SourceTime start;
-  private final Duration duration;
+  private final Timing timing;
   private final UUID categoryId;
   private final boolean countsTowardWorkload;
   private final boolean blocksAvailability;
@@ -34,8 +25,7 @@ public final class CalendarItem {
       UUID id,
       String title,
       ItemType type,
-      SourceTime start,
-      Duration duration,
+      Timing timing,
       UUID categoryId,
       boolean countsTowardWorkload,
       boolean blocksAvailability,
@@ -45,8 +35,7 @@ public final class CalendarItem {
     this.id = id;
     this.title = title;
     this.type = type;
-    this.start = start;
-    this.duration = duration;
+    this.timing = timing;
     this.categoryId = categoryId;
     this.countsTowardWorkload = countsTowardWorkload;
     this.blocksAvailability = blocksAvailability;
@@ -60,7 +49,7 @@ public final class CalendarItem {
    *
    * @param category the owner's category, or null for none
    * @param countsTowardWorkload what the person said, or null to take the category's setting
-   * @param blocksAvailability what the person said, or null for yes
+   * @param blocksAvailability what the person said, or null for the kind's own answer
    * @param description may be null, as may {@code location}
    * @throws Failure {@code INVALID_FIELDS}, naming every field that is wrong
    */
@@ -68,9 +57,7 @@ public final class CalendarItem {
       UUID id,
       String type,
       String title,
-      String timezone,
-      LocalDateTime startLocal,
-      LocalDateTime endLocal,
+      When when,
       Category category,
       Boolean countsTowardWorkload,
       Boolean blocksAvailability,
@@ -79,24 +66,20 @@ public final class CalendarItem {
     var errors = new FieldErrors();
     var checkedType = errors.check(() -> ItemType.of(type));
     var checkedTitle = errors.check(() -> ItemTitle.of(title));
-    var timed = timed(errors, timezone, startLocal, endLocal);
+    // Without a known kind, the times are checked as an event's.
+    var timing = when.read(checkedType == null ? ItemType.EVENT : checkedType, errors);
     var checkedDescription = errors.check(() -> ItemDescription.of(description));
     var checkedLocation = errors.check(() -> ItemLocation.of(location));
     errors.throwIfAny();
 
-    var counts =
-        countsTowardWorkload != null
-            ? countsTowardWorkload
-            : category != null && category.countsTowardWorkload();
     return new CalendarItem(
         id,
         checkedTitle,
         checkedType,
-        timed.start(),
-        timed.duration(),
+        timing,
         category == null ? null : category.id(),
-        counts,
-        blocksAvailability == null || blocksAvailability,
+        checkedType.countsTowardWorkload(countsTowardWorkload, category),
+        checkedType.blocksAvailability(blocksAvailability, timing instanceof Timing.AllDay),
         checkedDescription,
         checkedLocation,
         0);
@@ -115,19 +98,19 @@ public final class CalendarItem {
     var errors = new FieldErrors();
     var newTitle =
         change.title() == null ? title : errors.check(() -> ItemTitle.of(change.title().value()));
-    var newStart = start;
-    var newDuration = duration;
-    if (movesTime(change)) {
-      var timed =
-          timed(
-              errors,
-              value(change.timezone()),
-              value(change.startLocal()),
-              value(change.endLocal()));
-      if (timed != null) {
-        newStart = timed.start();
-        newDuration = timed.duration();
-      }
+    var checkedType =
+        change.type() == null ? type : errors.check(() -> ItemType.of(change.type().value()));
+    // Without a known kind, the times are checked as the saved kind's.
+    var newType = checkedType == null ? type : checkedType;
+    var newTiming = timing;
+    var sent = change.when();
+    if (sent != null && !(sent.equals(When.of(timing)) && newType.fits(timing))) {
+      newTiming = sent.read(newType, errors);
+    } else if (!newType.fits(timing)) {
+      errors.check(() -> {
+        throw Failure.invalidField(
+            "type", FieldError.Code.NOT_ALLOWED, "The times do not fit this kind");
+      });
     }
     var newDescription =
         change.description() == null
@@ -140,27 +123,30 @@ public final class CalendarItem {
     errors.throwIfAny();
 
     var newCategoryId = category == null ? null : category.id();
-    // Stated, or taken afresh when it is cleared or the category changes.
-    var counts = countsTowardWorkload;
-    if (value(change.countsTowardWorkload()) != null) {
-      counts = change.countsTowardWorkload().value();
-    } else if (change.countsTowardWorkload() != null
-        || !Objects.equals(newCategoryId, categoryId)) {
-      counts = category != null && category.countsTowardWorkload();
-    }
+    var allDay = newTiming instanceof Timing.AllDay;
+    // A setting is what was sent, which may be null to take it afresh. One that was not sent is
+    // taken afresh when its reason changes, and is otherwise kept.
+    var kindChanged = newType != type;
+    var counts =
+        change.countsTowardWorkload() != null
+            ? change.countsTowardWorkload().value()
+            : kindChanged || !Objects.equals(newCategoryId, categoryId)
+                ? null
+                : Boolean.valueOf(countsTowardWorkload);
     var blocks =
-        change.blocksAvailability() == null
-            ? blocksAvailability
-            : !Boolean.FALSE.equals(change.blocksAvailability().value());
+        change.blocksAvailability() != null
+            ? change.blocksAvailability().value()
+            : kindChanged || allDay != (timing instanceof Timing.AllDay)
+                ? null
+                : Boolean.valueOf(blocksAvailability);
     return new CalendarItem(
         id,
         newTitle,
-        type,
-        newStart,
-        newDuration,
+        newType,
+        newTiming,
         newCategoryId,
-        counts,
-        blocks,
+        newType.countsTowardWorkload(counts, category),
+        newType.blocksAvailability(blocks, allDay),
         newDescription,
         newLocation,
         version);
@@ -172,8 +158,7 @@ public final class CalendarItem {
         id,
         title,
         type,
-        start,
-        duration,
+        timing,
         categoryId,
         countsTowardWorkload,
         blocksAvailability,
@@ -187,8 +172,7 @@ public final class CalendarItem {
     return id.equals(other.id)
         && title.equals(other.title)
         && type == other.type
-        && start.equals(other.start)
-        && duration.equals(other.duration)
+        && timing.equals(other.timing)
         && Objects.equals(categoryId, other.categoryId)
         && countsTowardWorkload == other.countsTowardWorkload
         && blocksAvailability == other.blocksAvailability
@@ -208,23 +192,8 @@ public final class CalendarItem {
     return type;
   }
 
-  public SourceTime start() {
-    return start;
-  }
-
-  public Duration duration() {
-    return duration;
-  }
-
-  /** The instants it covers, by the clock rules of now. */
-  public TimedRange range() {
-    var from = start.instant();
-    return new TimedRange(from, from.plus(duration));
-  }
-
-  /** The clock reading in its own zone at which it ends. It follows from the duration. */
-  public LocalDateTime endLocal() {
-    return LocalDateTime.ofInstant(range().end(), start.zone());
+  public Timing timing() {
+    return timing;
   }
 
   /** Null if it has none. */
@@ -258,70 +227,5 @@ public final class CalendarItem {
   @Override
   public String toString() {
     return "CalendarItem[id=" + id + "]";
-  }
-
-  /** The three fields that say when go together. */
-  private boolean movesTime(ItemChange change) {
-    if (change.timezone() == null && change.startLocal() == null && change.endLocal() == null) {
-      return false;
-    }
-    return !(start.zone().getId().equals(value(change.timezone()))
-        && start.local().equals(value(change.startLocal()))
-        && endLocal().equals(value(change.endLocal())));
-  }
-
-  private static <T> T value(ItemChange.Given<T> given) {
-    return given == null ? null : given.value();
-  }
-
-  private record Timed(SourceTime start, Duration duration) {}
-
-  /** Returns null if anything about the times is wrong, having reported it. */
-  private static Timed timed(
-      FieldErrors errors, String timezone, LocalDateTime startLocal, LocalDateTime endLocal) {
-    var region = errors.check(() -> RegionZone.of(timezone));
-    var zone = region == null ? null : region.zone();
-    var start = errors.check(() -> time("startLocal", startLocal, zone));
-    var end = errors.check(() -> time("endLocal", endLocal, zone));
-    // Only two times that exist can be compared.
-    var range = start == null || end == null ? null : errors.check(() -> range(start, end));
-    return range == null ? null : new Timed(start, Duration.between(range.start(), range.end()));
-  }
-
-  /**
-   * Checks one typed time. Returns null if it is well formed but there is no zone to find it in,
-   * which has been reported already.
-   */
-  private static SourceTime time(String field, LocalDateTime local, ZoneId zone) {
-    if (local == null) {
-      throw Failure.invalidField(field, FieldError.Code.REQUIRED, "Enter a date and time");
-    }
-    if (local.getSecond() != 0 || local.getNano() != 0) {
-      throw Failure.invalidField(field, FieldError.Code.INVALID_FORMAT, "Use whole minutes");
-    }
-    if (local.getYear() < FIRST_YEAR || local.getYear() > LAST_YEAR) {
-      throw Failure.invalidField(
-          field, FieldError.Code.OUT_OF_RANGE, "Use a year from 2000 to 2100");
-    }
-    if (zone == null) {
-      return null;
-    }
-    try {
-      return SourceTime.of(local, zone);
-    } catch (Failure failure) {
-      var skipped = failure.fieldErrors().getFirst();
-      throw Failure.invalidFields(
-          List.of(new FieldError(field, skipped.code(), skipped.message(), skipped.suggestion())));
-    }
-  }
-
-  private static TimedRange range(SourceTime start, SourceTime end) {
-    var from = start.instant();
-    var to = end.instant();
-    if (!to.isAfter(from)) {
-      throw Failure.invalidField(
-          "endLocal", FieldError.Code.NOT_AFTER_START, "End after the start");
-    }
-    return new TimedRange(from, to);
   }
 }

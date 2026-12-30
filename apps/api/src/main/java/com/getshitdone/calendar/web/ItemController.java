@@ -13,6 +13,7 @@ import com.getshitdone.shared.Failure;
 import com.getshitdone.shared.OwnerId;
 import com.getshitdone.shared.web.CurrentOwner;
 import java.net.URI;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -63,6 +64,9 @@ class ItemController {
         new CreateItemCommand(
             body.type(),
             body.title(),
+            body.allDay(),
+            date(body.startDate()),
+            date(body.endDate()),
             body.timezone(),
             time(body.startLocal()),
             time(body.endLocal()),
@@ -111,6 +115,10 @@ class ItemController {
   private static ItemChange change(ItemChangeRequest body) {
     return new ItemChange(
         body.title,
+        body.type,
+        body.allDay,
+        given(body.startDate, text -> date(text).value()),
+        given(body.endDate, text -> date(text).value()),
         body.timezone,
         given(body.startLocal, text -> time(text).value()),
         given(body.endLocal, text -> time(text).value()),
@@ -143,6 +151,14 @@ class ItemController {
   private static ResponseEntity<ItemResponse> answer(
       ResponseEntity.BodyBuilder response, CalendarItem item) {
     return response.eTag(tag(item)).body(ItemResponse.of(item));
+  }
+
+  /** As for {@link #time}. */
+  private static Sent<LocalDate> date(String text) {
+    if (text == null || text.isBlank()) {
+      return new Sent<>(text, null);
+    }
+    return new Sent<>(text, IsoDate.parse(text));
   }
 
   /** Missing or blank text is left for the rules to report. Unreadable text is 400. */

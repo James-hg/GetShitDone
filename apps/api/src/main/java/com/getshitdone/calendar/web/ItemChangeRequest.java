@@ -9,6 +9,10 @@ import com.getshitdone.calendar.domain.ItemChange.Given;
 class ItemChangeRequest {
 
   Given<String> title;
+  Given<String> type;
+  Given<Boolean> allDay;
+  Given<String> startDate;
+  Given<String> endDate;
   Given<String> timezone;
   Given<String> startLocal;
   Given<String> endLocal;
@@ -20,6 +24,22 @@ class ItemChangeRequest {
 
   public void setTitle(String value) {
     title = new Given<>(value);
+  }
+
+  public void setType(String value) {
+    type = new Given<>(value);
+  }
+
+  public void setAllDay(Boolean value) {
+    allDay = new Given<>(value);
+  }
+
+  public void setStartDate(String value) {
+    startDate = new Given<>(value);
+  }
+
+  public void setEndDate(String value) {
+    endDate = new Given<>(value);
   }
 
   public void setTimezone(String value) {

@@ -23,8 +23,13 @@ class CalendarItemTest {
   void keepsTheStartAndTheElapsedTime() {
     var item = titled("Java lecture");
 
-    assertThat(item.start().local()).isEqualTo(LocalDateTime.parse(START));
-    assertThat(item.duration()).isEqualTo(Duration.ofHours(2));
+    assertThat(item.timing())
+        .isInstanceOfSatisfying(
+            Timing.Timed.class,
+            timed -> {
+              assertThat(timed.start().local()).isEqualTo(LocalDateTime.parse(START));
+              assertThat(timed.length()).isEqualTo(Duration.ofHours(2));
+            });
     assertThat(item.version()).isZero();
     assertThat(item.categoryId()).isNull();
   }
@@ -54,7 +59,8 @@ class CalendarItemTest {
   @ParameterizedTest
   @CsvSource({"2000-01-01T00:00, 2000-01-01T00:01", "2100-12-31T23:58, 2100-12-31T23:59"})
   void theFirstAndLastYearsAreAllowed(String start, String end) {
-    assertThat(between(start, end).duration()).isEqualTo(Duration.ofMinutes(1));
+    assertThat(((Timing.Timed) between(start, end).timing()).length())
+        .isEqualTo(Duration.ofMinutes(1));
   }
 
   @ParameterizedTest
@@ -87,9 +93,13 @@ class CalendarItemTest {
         UUID.randomUUID(),
         "EVENT",
         title,
-        "America/Vancouver",
-        LocalDateTime.parse(start),
-        LocalDateTime.parse(end),
+        new When(
+            false,
+            null,
+            null,
+            "America/Vancouver",
+            LocalDateTime.parse(start),
+            LocalDateTime.parse(end)),
         null,
         null,
         null,

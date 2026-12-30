@@ -1,7 +1,9 @@
 package com.getshitdone.calendar.web;
 
 import com.getshitdone.calendar.Occurrence;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.TemporalAccessor;
 import java.util.UUID;
 
 /** {@code Occurrence} in the contract. */
@@ -11,6 +13,9 @@ record OccurrenceResponse(
     String type,
     String title,
     UUID categoryId,
+    boolean allDay,
+    String startDate,
+    String endDate,
     String startAt,
     String endAt,
     String timezone,
@@ -33,13 +38,24 @@ record OccurrenceResponse(
         occurrence.type(),
         occurrence.title(),
         occurrence.categoryId(),
-        WITH_OFFSET.format(occurrence.startAt()),
-        WITH_OFFSET.format(occurrence.endAt()),
-        occurrence.timezone().getId(),
-        TO_THE_MINUTE.format(occurrence.startLocal()),
-        TO_THE_MINUTE.format(occurrence.endLocal()),
+        occurrence.allDay(),
+        text(occurrence.startDate()),
+        text(occurrence.endDate()),
+        written(WITH_OFFSET, occurrence.startAt()),
+        written(WITH_OFFSET, occurrence.endAt()),
+        occurrence.timezone() == null ? null : occurrence.timezone().getId(),
+        written(TO_THE_MINUTE, occurrence.startLocal()),
+        written(TO_THE_MINUTE, occurrence.endLocal()),
         occurrence.location(),
         occurrence.version());
+  }
+
+  private static String text(LocalDate date) {
+    return date == null ? null : date.toString();
+  }
+
+  private static String written(DateTimeFormatter format, TemporalAccessor time) {
+    return time == null ? null : format.format(time);
   }
 
   /** Titles are private, so they stay out of logs. */

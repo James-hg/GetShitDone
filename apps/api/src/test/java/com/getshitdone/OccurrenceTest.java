@@ -53,6 +53,9 @@ class OccurrenceTest extends ItemTest {
     expected.put("type", "EVENT");
     expected.put("title", "Java lecture");
     expected.put("categoryId", school);
+    expected.put("allDay", false);
+    expected.put("startDate", null);
+    expected.put("endDate", null);
     expected.put("startAt", "2027-01-04T09:00:00-07:00");
     expected.put("endAt", "2027-01-04T11:00:00-07:00");
     expected.put("timezone", VANCOUVER);
@@ -418,9 +421,9 @@ class OccurrenceTest extends ItemTest {
     jdbc.sql(
             "insert into calendar_items (id, owner_id, type, title, start_local, timezone,"
                 + " start_offset_seconds, duration_minutes, counts_toward_workload,"
-                + " blocks_availability, version, created_at)"
+                + " blocks_availability, all_day, version, created_at)"
                 + " select gen_random_uuid(), ?, 'EVENT', 'Many', ?::timestamp,"
-                + " 'America/Vancouver', -25200, 30, false, true, 0, now()"
+                + " 'America/Vancouver', -25200, 30, false, true, false, 0, now()"
                 + " from generate_series(1, ?)")
         .params(samsId(), startLocal, howMany)
         .update();

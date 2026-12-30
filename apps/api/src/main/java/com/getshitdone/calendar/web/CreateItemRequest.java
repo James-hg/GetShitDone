@@ -1,12 +1,15 @@
 package com.getshitdone.calendar.web;
 
 /**
- * {@code NewItem} in the contract. Times and the category id arrive as text, because saving once
- * compares them exactly as they were sent.
+ * {@code NewItem} in the contract. Dates, times and the category id arrive as text, because saving
+ * once compares them exactly as they were sent.
  */
 record CreateItemRequest(
     String type,
     String title,
+    Boolean allDay,
+    String startDate,
+    String endDate,
     String timezone,
     String startLocal,
     String endLocal,

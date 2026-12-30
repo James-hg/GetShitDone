@@ -35,6 +35,9 @@ class EventTest extends ItemTest {
     assertThat(saved.header("ETag")).isEqualTo("\"0\"");
     var expected = new HashMap<String, Object>(event("categoryId", school));
     expected.put("id", id);
+    expected.put("allDay", false);
+    expected.put("startDate", null);
+    expected.put("endDate", null);
     expected.put("startAt", "2027-01-04T09:00:00-07:00");
     expected.put("endAt", "2027-01-04T11:00:00-07:00");
     expected.put("countsTowardWorkload", true);
@@ -413,7 +416,7 @@ class EventTest extends ItemTest {
         "title = ''                 | calendar_items_title_length",
         "title = '  '               | calendar_items_title_length",
         "title = repeat('a', 256)   | calendar_items_title_length",
-        "duration_minutes = 0       | calendar_items_ends_after_start"
+        "duration_minutes = 0       | calendar_items_shape"
       })
   void theDatabaseRefusesWhatTheRulesWould(String change, String constraint) {
     save(sam(), event());
