@@ -58,7 +58,7 @@ Uniqueness is enforced by a database index. Checking first in Java would let two
 
 In a PATCH, an omitted or null field is left alone, since nothing here can be empty.
 
-**Contract order.** `timezone` is required by the API from PREF-01A. The contract lists it as optional until PREF-01W sends it, so that the web app keeps compiling in between. Nothing is deployed, so nobody meets the gap.
+**A taken name with another bad field:** the other field is reported first. `ALREADY_USED` follows once the rest is valid, because only the database index decides it.
 
 ## 5. Tables
 

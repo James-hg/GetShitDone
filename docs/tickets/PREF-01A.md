@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Release | v0.1, wave 2 |
-| Status | In progress |
+| Status | Verified |
 | Lead | Opus 5.6 |
 | Implementer | API developer, Sonnet 5.6 |
 | Depends on | ID-03A |
@@ -17,7 +17,7 @@ Read first: [Wave 2 design](../design/wave-2-settings.md) sections 2 to 6, and [
 
 ## In scope
 
-1. `timezone` when registering. Required, although the contract still lists it as optional.
+1. `timezone` when registering. Required.
 2. `GET` and `PATCH /preferences`.
 3. `GET`, `POST`, `PATCH` and `DELETE` for categories.
 4. Two new calls in `RegisterAccountService`, for settings and categories.
