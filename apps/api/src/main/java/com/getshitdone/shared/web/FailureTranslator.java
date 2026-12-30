@@ -34,6 +34,7 @@ public class FailureTranslator {
   /** Titles for the codes that business rules use. */
   private static final Map<String, String> TITLES =
       Map.of(
+          "ALREADY_SAVED", "This was already saved",
           "INVALID_FIELDS", "Some fields need attention",
           "INVITATION_INVALID", "This invitation cannot be used",
           "BAD_CREDENTIALS", "The email or password is wrong",
@@ -59,6 +60,7 @@ public class FailureTranslator {
         switch (failure.kind()) {
           case INVALID -> 422;
           case NOT_FOUND -> 404;
+          case CONFLICT -> 409;
           case UNAUTHENTICATED -> 401;
           case TOO_MANY -> 429;
         };
@@ -124,6 +126,6 @@ public class FailureTranslator {
     response.setContentType("application/problem+json");
     response
         .getOutputStream()
-        .write(json.writeValueAsBytes(new Problem(status, code, title, fieldErrors, requestId)));
+        .write(json.writeValueAsBytes(Problem.of(status, code, title, fieldErrors, requestId)));
   }
 }

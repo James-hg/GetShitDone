@@ -31,6 +31,12 @@ public interface CategoryRepository {
   /** After {@code NAME_TAKEN} the transaction can only be rolled back. */
   Update update(OwnerId owner, Category category);
 
+  /**
+   * Holds the category until the transaction ends, so that no item can join it meanwhile. Returns
+   * false if this owner has no such category.
+   */
+  boolean lock(OwnerId owner, UUID id);
+
   /** Returns false if this owner has no such category. */
   boolean delete(OwnerId owner, UUID id);
 }

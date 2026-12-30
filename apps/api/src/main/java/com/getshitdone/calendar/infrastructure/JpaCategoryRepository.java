@@ -89,6 +89,19 @@ class JpaCategoryRepository implements CategoryRepository {
   }
 
   @Override
+  public boolean lock(OwnerId owner, UUID id) {
+    // Native, for "for update". Hibernate's write lock is "for no key update", which lets an item
+    // referring to the category be inserted.
+    return !entities
+        .createNativeQuery(
+            "select 1 from categories where owner_id = :owner and id = :id for update")
+        .setParameter("owner", owner.value())
+        .setParameter("id", id)
+        .getResultList()
+        .isEmpty();
+  }
+
+  @Override
   public boolean delete(OwnerId owner, UUID id) {
     return entities
             .createQuery("delete from CategoryEntity c where c.ownerId = :owner and c.id = :id")

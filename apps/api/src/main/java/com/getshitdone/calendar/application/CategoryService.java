@@ -18,10 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class CategoryService {
 
   private final CategoryRepository categories;
+  private final ItemRepository items;
   private final Clock clock;
 
-  CategoryService(CategoryRepository categories, Clock clock) {
+  CategoryService(CategoryRepository categories, ItemRepository items, Clock clock) {
     this.categories = categories;
+    this.items = items;
     this.clock = clock;
   }
 
@@ -81,13 +83,18 @@ public class CategoryService {
   }
 
   /**
+   * Deletes a category. Its items stay, without a category.
+   *
    * @throws Failure {@code NOT_FOUND}
    */
   @Transactional
   public void delete(OwnerId owner, UUID id) {
-    if (!categories.delete(owner, id)) {
+    // Locked first, so that an item being saved is either seen below or finds no category.
+    if (!categories.lock(owner, id)) {
       throw notFound();
     }
+    items.detachCategory(owner, id);
+    categories.delete(owner, id);
   }
 
   private static Failure nameTaken() {
