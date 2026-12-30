@@ -21,9 +21,14 @@ export type Behaviour = {
   // Settings and categories: reading them, and changing them.
   reads: "ok" | "fails";
   writes: "ok" | "fails" | "hold";
-  // Saving an event. "loseAnswer" saves it, and then what the forwarding
-  // answers takes the place of the API's answer.
-  items: "ok" | "hold" | "loseAnswer";
+  // Saving, changing and deleting an event. "loseAnswer" does it, and then
+  // what the forwarding answers takes the place of the API's answer.
+  // "loseRequest" answers the same way to a change or deletion that it never
+  // does, as if the request had not arrived.
+  items: "ok" | "hold" | "loseAnswer" | "loseRequest";
+  // Reading one event.
+  itemReads: "ok" | "fails";
+  undo: "ok" | "loseAnswer";
   // Reading what appears between two dates.
   occurrences: "ok" | "fails" | "hold" | "tooMany";
 };
@@ -57,6 +62,8 @@ const usual: Behaviour = {
   reads: "ok",
   writes: "ok",
   items: "ok",
+  itemReads: "ok",
+  undo: "ok",
   occurrences: "ok",
 };
 
@@ -89,6 +96,23 @@ let held: (() => void)[] = [];
 const sessions = new Set<string>();
 // The keys that saved something, with what they saved.
 const keys = new Map<string, { digest: string; itemId: string }>();
+
+// A change or deletion that can be undone.
+type Kept = {
+  token: string;
+  at: number;
+  undone: boolean;
+  // Each item as it was, and the version it must still have. "after" is null
+  // where the item was deleted.
+  items: { before: Schemas["Item"]; after: number | null }[];
+  category?: Schemas["Category"];
+};
+// Every one of them, by its token. As in the API, a later change does not
+// forget an earlier one.
+const undos = new Map<string, Kept>();
+// How long the API offers an undo, and how long it allows.
+const UNDO_SECONDS = 30;
+const UNDO_ALLOWED_MS = 40_000;
 
 function sendProblem(
   response: ServerResponse,
@@ -338,6 +362,99 @@ function saveCategory(
   sendJson(response, existing ? 200 : 201, saved);
 }
 
+function keep(items: Kept["items"], category?: Schemas["Category"]) {
+  const kept = {
+    token: randomUUID(),
+    at: Date.now(),
+    undone: false,
+    items,
+    category,
+  };
+  undos.set(kept.token, kept);
+  return { token: kept.token, seconds: UNDO_SECONDS };
+}
+
+const available = (kept: Kept) =>
+  !kept.undone && Date.now() - kept.at <= UNDO_ALLOWED_MS;
+
+// The undo of the change or deletion of one item that "found" picks, if it can
+// still be used. For answering a request that is sent again.
+function offeredAgain(
+  id: string,
+  found: (item: Kept["items"][number]) => boolean,
+) {
+  const kept = [...undos.values()].find(
+    (one) =>
+      available(one) &&
+      !one.category &&
+      one.items[0]?.before.id === id &&
+      found(one.items[0]),
+  );
+  return kept ? { token: kept.token, seconds: UNDO_SECONDS } : null;
+}
+
+function deleteCategory(
+  response: ServerResponse,
+  category: Schemas["Category"],
+) {
+  data.categories = data.categories.filter((one) => one !== category);
+  const changed = data.items
+    .filter((item) => item.categoryId === category.id)
+    .map((item) => {
+      const before = { ...item };
+      item.categoryId = null;
+      item.version += 1;
+      return { before, after: item.version };
+    });
+  sendJson(response, 200, { undo: keep(changed, category) });
+}
+
+// All of it goes back, or none.
+function undo(response: ServerResponse, body: string) {
+  const { token } = JSON.parse(body) as Schemas["UndoRequest"];
+  const unavailable = () =>
+    sendProblem(response, 409, "UNDO_UNAVAILABLE", "Cannot undo");
+  const kept = undos.get(token);
+  if (!kept) return unavailable();
+  const done = () =>
+    behaviour.undo === "loseAnswer"
+      ? sendProxyError(response)
+      : response.writeHead(204).end();
+  if (kept.undone) return done();
+
+  const { items, category } = kept;
+  const changedSince = items.some(
+    ({ before, after }) =>
+      data.items.find((one) => one.id === before.id)?.version !==
+      (after ?? undefined),
+  );
+  const nameTaken =
+    category &&
+    data.categories.some(
+      (one) => one.name.toLowerCase() === category.name.toLowerCase(),
+    );
+  if (!available(kept) || changedSince || nameTaken) {
+    return unavailable();
+  }
+
+  if (category) data.categories.push(category);
+  for (const { before, after } of items) {
+    const gone = !data.categories.some((one) => one.id === before.categoryId);
+    const restored = {
+      ...before,
+      categoryId: gone ? null : before.categoryId,
+      // Higher than any version it has had.
+      version: (after ?? before.version) + 1,
+    };
+    data.items = [
+      ...data.items.filter((one) => one.id !== before.id),
+      restored,
+    ];
+  }
+  kept.undone = true;
+  done();
+}
+
 // Everything under /preferences and /categories, all of which needs a session.
 function settings(
   response: ServerResponse,
@@ -373,11 +490,7 @@ function settings(
           return sendProblem(response, 404, "NOT_FOUND", "Not found");
         }
         if (method === "PATCH") return saveCategory(response, body, found);
-        data.categories = data.categories.filter((one) => one !== found);
-        for (const item of data.items) {
-          if (item.categoryId === found.id) item.categoryId = null;
-        }
-        return response.writeHead(204).end();
+        return deleteCategory(response, found);
       }
     }
     response.writeHead(404).end();
@@ -464,6 +577,74 @@ function timeError(
   }
 }
 
+// Plain text as the API saves it: blank is nothing.
+const tidy = (text: string | null | undefined) =>
+  text?.normalize("NFC").replace(/\r\n?/g, "\n").trim() || null;
+
+// What is wrong with an item as it would be saved.
+function itemErrors(item: {
+  title: string;
+  timezone: string;
+  startLocal: string;
+  endLocal: string;
+  categoryId: string | null;
+  location?: string | null;
+  description?: string | null;
+}): Schemas["FieldError"][] {
+  const errors: Schemas["FieldError"][] = [];
+  const zone = isZone(item.timezone) ? item.timezone : undefined;
+  const tooLong = (field: string, text: string | null, most: number) => {
+    if (text && [...text].length > most) {
+      errors.push({
+        field,
+        code: "TOO_LONG",
+        message: `Use at most ${most} characters`,
+      });
+    }
+  };
+  if (item.title === "") {
+    errors.push({ field: "title", code: "REQUIRED", message: "Enter a title" });
+  }
+  tooLong("title", item.title, 255);
+  if (!zone) {
+    errors.push({
+      field: "timezone",
+      code: "INVALID_FORMAT",
+      message: "Choose a time zone from the list",
+    });
+  }
+  const start = timeError("startLocal", item.startLocal, zone);
+  const end = timeError("endLocal", item.endLocal, zone);
+  if (start) errors.push(start);
+  if (end) errors.push(end);
+  else if (!start && item.endLocal <= item.startLocal) {
+    errors.push({
+      field: "endLocal",
+      code: "NOT_AFTER_START",
+      message: "Choose an end after the start",
+    });
+  }
+  if (
+    item.categoryId !== null &&
+    !data.categories.some((one) => one.id === item.categoryId)
+  ) {
+    errors.push({
+      field: "categoryId",
+      code: "UNKNOWN",
+      message: "Choose a category from the list",
+    });
+  }
+  tooLong("location", tidy(item.location), 255);
+  tooLong("description", tidy(item.description), 5000);
+  return errors;
+}
+
+// The instants of an item's clock readings, written in its own zone.
+const instants = (startLocal: string, endLocal: string, zone: string) => ({
+  startAt: written(instantOf(startLocal, zone)!, zone),
+  endAt: written(instantOf(endLocal, zone)!, zone),
+});
+
 function createItem(
   response: ServerResponse,
   key: string | string[] | undefined,
@@ -485,6 +666,8 @@ function createItem(
         sent.endLocal,
         categoryId,
         sent.countsTowardWorkload ?? null,
+        tidy(sent.location),
+        tidy(sent.description),
       ]),
     )
     .digest("hex");
@@ -506,45 +689,13 @@ function createItem(
     return sendProblem(response, 409, "ALREADY_SAVED", "Already saved");
   }
 
-  const errors: Schemas["FieldError"][] = [];
-  const zone = isZone(sent.timezone) ? sent.timezone : undefined;
+  const errors = itemErrors({
+    ...sent,
+    title,
+    categoryId,
+  });
   if (sent.type !== "EVENT") {
-    errors.push({ field: "type", code: "UNKNOWN", message: "Unknown type" });
-  }
-  if (title === "") {
-    errors.push({ field: "title", code: "REQUIRED", message: "Enter a title" });
-  } else if ([...title].length > 255) {
-    errors.push({
-      field: "title",
-      code: "TOO_LONG",
-      message: "Use at most 255 characters",
-    });
-  }
-  if (!zone) {
-    errors.push({
-      field: "timezone",
-      code: "INVALID_FORMAT",
-      message: "Choose a time zone from the list",
-    });
-  }
-  const start = timeError("startLocal", sent.startLocal, zone);
-  const end = timeError("endLocal", sent.endLocal, zone);
-  if (start) errors.push(start);
-  if (end) errors.push(end);
-  else if (!start && sent.endLocal <= sent.startLocal) {
-    errors.push({
-      field: "endLocal",
-      code: "NOT_AFTER_START",
-      message: "Choose an end after the start",
-    });
-  }
-  const chosen = data.categories.find((one) => one.id === categoryId);
-  if (categoryId !== null && !chosen) {
-    errors.push({
-      field: "categoryId",
-      code: "UNKNOWN",
-      message: "Choose a category from the list",
-    });
+    errors.unshift({ field: "type", code: "UNKNOWN", message: "Unknown type" });
   }
   // A refused request does not use up its key.
   if (errors.length > 0) return sendInvalid(response, errors);
@@ -556,14 +707,16 @@ function createItem(
     timezone: sent.timezone,
     startLocal: sent.startLocal,
     endLocal: sent.endLocal,
-    startAt: written(instantOf(sent.startLocal, sent.timezone)!, sent.timezone),
-    endAt: written(instantOf(sent.endLocal, sent.timezone)!, sent.timezone),
+    ...instants(sent.startLocal, sent.endLocal, sent.timezone),
     categoryId,
     countsTowardWorkload:
-      sent.countsTowardWorkload ?? chosen?.countsTowardWorkload ?? false,
+      sent.countsTowardWorkload ??
+      data.categories.find((one) => one.id === categoryId)
+        ?.countsTowardWorkload ??
+      false,
     blocksAvailability: sent.blocksAvailability ?? true,
-    description: sent.description?.trim() || null,
-    location: sent.location?.trim() || null,
+    description: tidy(sent.description),
+    location: tidy(sent.location),
     version: 0,
   };
   data.items.push(item);
@@ -580,6 +733,156 @@ function items(
 ) {
   if (!session || !sessions.has(session)) return sendUnauthenticated(response);
   const answer = () => createItem(response, key, body);
+  if (behaviour.items === "hold") held.push(answer);
+  else answer();
+}
+
+// The version that If-Match names, such as "4" in quotes.
+function versionIn(response: ServerResponse, header: string | undefined) {
+  if (header === undefined) {
+    sendProblem(response, 428, "VERSION_REQUIRED", "Send If-Match");
+    return;
+  }
+  const found = /^"(\d+)"$/.exec(header);
+  if (!found) {
+    sendProblem(response, 400, "MALFORMED_REQUEST", "Bad If-Match");
+    return;
+  }
+  return Number(found[1]);
+}
+
+const notFound = (response: ServerResponse) =>
+  sendProblem(response, 404, "NOT_FOUND", "Not found");
+
+const changedSince = (response: ServerResponse) =>
+  sendProblem(response, 412, "CHANGED_SINCE", "Changed since that version");
+
+function sendChanged(
+  response: ServerResponse,
+  item: Schemas["Item"],
+  body: object,
+) {
+  if (behaviour.items === "loseAnswer") return sendProxyError(response);
+  response.setHeader("ETag", `"${item.version}"`);
+  sendJson(response, 200, body);
+}
+
+function changeItem(
+  response: ServerResponse,
+  id: string,
+  version: number,
+  body: string,
+) {
+  const item = data.items.find((one) => one.id === id);
+  if (!item) return notFound(response);
+  const sent = JSON.parse(body) as Schemas["ItemChange"];
+
+  const times = ["timezone", "startLocal", "endLocal"] as const;
+  const missing = times.filter((field) => sent[field] === undefined);
+  if (missing.length > 0 && missing.length < times.length) {
+    return sendInvalid(
+      response,
+      missing.map((field) => ({
+        field,
+        code: "REQUIRED",
+        message: "Required",
+      })),
+    );
+  }
+
+  const next: Schemas["Item"] = { ...item };
+  if (sent.title !== undefined) next.title = sent.title.normalize("NFC").trim();
+  next.timezone = sent.timezone ?? item.timezone;
+  next.startLocal = sent.startLocal ?? item.startLocal;
+  next.endLocal = sent.endLocal ?? item.endLocal;
+  if (sent.location !== undefined) next.location = tidy(sent.location);
+  if (sent.description !== undefined) {
+    next.description = tidy(sent.description);
+  }
+  if (sent.categoryId !== undefined) {
+    next.categoryId = sent.categoryId;
+    if (next.categoryId !== item.categoryId) {
+      next.countsTowardWorkload =
+        data.categories.find((one) => one.id === next.categoryId)
+          ?.countsTowardWorkload ?? false;
+    }
+  }
+
+  // Nothing different succeeds whatever the version, and does not raise it.
+  const same = (Object.keys(next) as (keyof Schemas["Item"])[]).every(
+    (field) => next[field] === item[field],
+  );
+  // Sent again from the version just before, it gets the same undo.
+  if (same) {
+    const again =
+      version === item.version - 1
+        ? offeredAgain(id, ({ after }) => after === item.version)
+        : null;
+    return sendChanged(response, item, { item, undo: again });
+  }
+  if (version !== item.version) return changedSince(response);
+  const errors = itemErrors(next);
+  if (errors.length > 0) return sendInvalid(response, errors);
+
+  Object.assign(next, instants(next.startLocal, next.endLocal, next.timezone), {
+    version: item.version + 1,
+  });
+  data.items = data.items.map((one) => (one === item ? next : one));
+  const offered = keep([{ before: item, after: next.version }]);
+  sendChanged(response, next, { item: next, undo: offered });
+}
+
+function deleteItem(response: ServerResponse, id: string, version: number) {
+  const item = data.items.find((one) => one.id === id);
+  if (!item) {
+    // Deleting again from the same version gives the same answer.
+    const again = offeredAgain(
+      id,
+      ({ before, after }) => after === null && before.version === version,
+    );
+    if (!again) return notFound(response);
+    return sendJson(response, 200, { undo: again });
+  }
+  if (version !== item.version) return changedSince(response);
+  data.items = data.items.filter((one) => one !== item);
+  const offered = keep([{ before: item, after: null }]);
+  sendChanged(response, item, { undo: offered });
+}
+
+// One item, and the undo of a change.
+function editing(
+  response: ServerResponse,
+  session: string | undefined,
+  method: string,
+  path: string,
+  headers: IncomingHttpHeaders,
+  body: string,
+) {
+  if (!session || !sessions.has(session)) return sendUnauthenticated(response);
+  if (path === "/api/v1/undo") {
+    if (method === "POST") return undo(response, body);
+    return response.writeHead(404).end();
+  }
+
+  const id = path.slice("/api/v1/items/".length);
+  if (!UUID.test(id)) {
+    return sendProblem(response, 400, "MALFORMED_REQUEST", "Not an id");
+  }
+  if (method === "GET") {
+    if (behaviour.itemReads === "fails") return sendProxyError(response);
+    const item = data.items.find((one) => one.id === id);
+    if (!item) return notFound(response);
+    response.setHeader("ETag", `"${item.version}"`);
+    return sendJson(response, 200, item);
+  }
+  const answer = () => {
+    const version = versionIn(response, headers["if-match"]);
+    if (version === undefined) return;
+    if (behaviour.items === "loseRequest") return sendProxyError(response);
+    if (method === "PATCH") return changeItem(response, id, version, body);
+    if (method === "DELETE") return deleteItem(response, id, version);
+    response.writeHead(404).end();
+  };
   if (behaviour.items === "hold") held.push(answer);
   else answer();
 }
@@ -707,6 +1010,7 @@ createServer((request, response) => {
         recorded = [];
         sessions.clear();
         keys.clear();
+        undos.clear();
       }
       return response.writeHead(204).end();
     }
@@ -730,6 +1034,10 @@ createServer((request, response) => {
 
     if (/^\/api\/v1\/(preferences$|categories(\/|$))/.test(path)) {
       return settings(response, session, method, path, body);
+    }
+
+    if (/^\/api\/v1\/(items\/|undo$)/.test(path)) {
+      return editing(response, session, method, path, request.headers, body);
     }
 
     switch (`${method} ${path}`) {

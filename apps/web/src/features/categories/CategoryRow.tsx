@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { GeneralFailure, StartingUp } from "@/features/forms/messages";
 import { useSubmitOnce } from "@/features/forms/useSubmitOnce";
+import { useOfferUndo } from "@/features/undo/OfferUndo";
 import { type Category, changeCategory, deleteCategory } from "./categories";
 import { CategoryForm } from "./CategoryForm";
 
@@ -136,6 +137,7 @@ function ConfirmDelete({
   const [failure, setFailure] = useState<{ requestId?: string } | null>(null);
   const { sending, slow, busy, send } = useSubmitOnce();
   const questionId = useId();
+  const offerUndo = useOfferUndo();
 
   function confirm() {
     if (busy()) return;
@@ -143,8 +145,13 @@ function ConfirmDelete({
 
     send(async () => {
       const outcome = await deleteCategory(category.id);
-      if (outcome.kind === "deleted") await onDeleted();
-      else setFailure(outcome);
+      if (outcome.kind === "deleted") {
+        const { undo } = outcome;
+        if (undo) {
+          offerUndo({ ...undo, message: `${category.name} was deleted.` });
+        }
+        await onDeleted();
+      } else setFailure(outcome);
       return true;
     });
   }

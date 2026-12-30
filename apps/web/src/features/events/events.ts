@@ -1,10 +1,19 @@
 import { api } from "@/api/client";
-import { asProblem, requestIdOf } from "@/api/problem";
+import { asProblem, RequestFailed, requestIdOf } from "@/api/problem";
 import type { components } from "@/api/schema";
 
 export type NewItem = components["schemas"]["NewItem"];
+export type Item = components["schemas"]["Item"];
+export type ItemChange = components["schemas"]["ItemChange"];
+export type Undo = components["schemas"]["Undo"];
 export type FieldName =
-  "title" | "startLocal" | "endLocal" | "timezone" | "categoryId";
+  | "title"
+  | "startLocal"
+  | "endLocal"
+  | "timezone"
+  | "categoryId"
+  | "location"
+  | "description";
 export type FieldError = {
   messages: string[];
   suggestion?: string;
@@ -27,10 +36,37 @@ const FIELD_NAMES: string[] = [
   "endLocal",
   "timezone",
   "categoryId",
+  "location",
+  "description",
 ] satisfies FieldName[];
 
 const isFieldName = (field: string): field is FieldName =>
   FIELD_NAMES.includes(field);
+
+// The messages of a refusal that names fields of the form, if it does.
+function fieldErrorsOf(problem: ReturnType<typeof asProblem>) {
+  if (problem.code !== "INVALID_FIELDS") return;
+  const fieldErrors: FieldErrors = {};
+  for (const one of problem.fieldErrors ?? []) {
+    if (!isFieldName(one.field)) continue;
+    const found = (fieldErrors[one.field] ??= { messages: [] });
+    found.messages.push(one.message);
+    found.suggestion ??= one.suggestion;
+  }
+  return Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined;
+}
+
+type Unsaved = { kind: "noAnswer" | "failed"; requestId?: string };
+
+// A server error that is not the API's own comes from something in between,
+// which may have lost the answer after the API saved.
+function unsaved(error: unknown, response: Response): Unsaved {
+  const lost = response.status >= 500 && !asProblem(error).code;
+  return {
+    kind: lost ? "noAnswer" : "failed",
+    requestId: requestIdOf(error, response),
+  };
+}
 
 // Sending the same key and details again saves nothing new.
 export async function createEvent(
@@ -46,25 +82,80 @@ export async function createEvent(
 
     const problem = asProblem(error);
     if (problem.code === "ALREADY_SAVED") return { kind: "alreadySaved" };
-    if (problem.code === "INVALID_FIELDS") {
-      const fieldErrors: FieldErrors = {};
-      for (const one of problem.fieldErrors ?? []) {
-        if (!isFieldName(one.field)) continue;
-        const found = (fieldErrors[one.field] ??= { messages: [] });
-        found.messages.push(one.message);
-        found.suggestion ??= one.suggestion;
-      }
-      if (Object.keys(fieldErrors).length > 0) {
-        return { kind: "invalidFields", fieldErrors };
-      }
-    }
-    // A server error that is not the API's own comes from something in between,
-    // which may have lost the answer after the API saved.
-    const lost = response.status >= 500 && !problem.code;
-    return {
-      kind: lost ? "noAnswer" : "failed",
-      requestId: requestIdOf(error, response),
-    };
+    const fieldErrors = fieldErrorsOf(problem);
+    if (fieldErrors) return { kind: "invalidFields", fieldErrors };
+    return unsaved(error, response);
+  } catch {
+    return { kind: "noAnswer" };
+  }
+}
+
+export const ITEM_KEY = ["item"];
+
+// Null when there is no such event, or it is another account's.
+export async function getItem(id: string): Promise<Item | null> {
+  const { data, error, response } = await api.GET("/items/{id}", {
+    params: { path: { id } },
+  });
+  if (response.ok && data) return data;
+  if (asProblem(error).code === "NOT_FOUND") return null;
+  throw new RequestFailed(requestIdOf(error, response));
+}
+
+// From the version in the body, not the ETag header, which a host may rewrite.
+const from = (id: string, version: number) => ({
+  path: { id },
+  header: { "If-Match": `"${version}"` },
+});
+
+export type ChangeOutcome =
+  | { kind: "saved"; item: Item; undo: Undo | null }
+  | { kind: "invalidFields"; fieldErrors: FieldErrors }
+  | { kind: "changedSince" }
+  | { kind: "notFound" }
+  | Unsaved;
+
+export async function changeItem(
+  id: string,
+  version: number,
+  body: ItemChange,
+): Promise<ChangeOutcome> {
+  try {
+    const { data, error, response } = await api.PATCH("/items/{id}", {
+      params: from(id, version),
+      body,
+    });
+    if (response.ok && data) return { kind: "saved", ...data };
+
+    const problem = asProblem(error);
+    if (problem.code === "CHANGED_SINCE") return { kind: "changedSince" };
+    if (problem.code === "NOT_FOUND") return { kind: "notFound" };
+    const fieldErrors = fieldErrorsOf(problem);
+    if (fieldErrors) return { kind: "invalidFields", fieldErrors };
+    return unsaved(error, response);
+  } catch {
+    return { kind: "noAnswer" };
+  }
+}
+
+export type DeleteOutcome =
+  // No undo when it had already gone.
+  { kind: "deleted"; undo?: Undo } | { kind: "changedSince" } | Unsaved;
+
+export async function deleteItem(
+  id: string,
+  version: number,
+): Promise<DeleteOutcome> {
+  try {
+    const { data, error, response } = await api.DELETE("/items/{id}", {
+      params: from(id, version),
+    });
+    if (response.ok && data) return { kind: "deleted", undo: data.undo };
+
+    const { code } = asProblem(error);
+    if (code === "NOT_FOUND") return { kind: "deleted" };
+    if (code === "CHANGED_SINCE") return { kind: "changedSince" };
+    return unsaved(error, response);
   } catch {
     return { kind: "noAnswer" };
   }

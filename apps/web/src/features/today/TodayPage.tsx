@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { addDays, dayName, yearOf } from "@/features/dates/dates";
 import { useDevice } from "@/features/dates/useDevice";
 import { AddEventLink } from "@/features/events/AddEventLink";
+import { eventHref } from "@/features/events/pages";
 import { SavedNotice } from "@/features/events/SavedNotice";
 import { LoadFailure } from "@/features/forms/LoadFailure";
 import { EventCard } from "@/features/occurrences/EventCard";
@@ -48,7 +49,11 @@ export function TodayPage() {
         <ul role="list" aria-label="Today's events" className={styles.list}>
           {events.map((event) => (
             <li key={`${event.itemId} ${event.occurrenceKey}`}>
-              <EventCard event={event} date={today} />
+              <EventCard
+                event={event}
+                date={today}
+                href={eventHref(event.itemId, "today")}
+              />
             </li>
           ))}
         </ul>

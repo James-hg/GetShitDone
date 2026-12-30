@@ -1,10 +1,6 @@
-import {
-  type CSSProperties,
-  type MouseEvent,
-  useLayoutEffect,
-  useRef,
-} from "react";
+import { type CSSProperties, useLayoutEffect, useRef } from "react";
 import { dayName, shortDayName } from "@/features/dates/dates";
+import { eventHref } from "@/features/events/pages";
 import { EventCard } from "@/features/occurrences/EventCard";
 import type { Shown } from "@/features/occurrences/useOccurrences";
 import { isOn, minutesOf, read } from "@/features/occurrences/words";
@@ -22,16 +18,6 @@ function spanOn(event: Shown, date: string) {
     start: start.date === date ? minutesOf(start.time) : 0,
     end: end.date === date ? minutesOf(end.time) : DAY_MINUTES,
   };
-}
-
-// A selected card widens over its neighbors, and may hide one. A second click
-// puts it back.
-function putBack(event: MouseEvent<HTMLLIElement>) {
-  const card = document.activeElement;
-  if (!(card instanceof HTMLElement)) return;
-  if (!event.currentTarget.contains(card)) return;
-  event.preventDefault();
-  card.blur();
 }
 
 // Seven labelled lists. On a narrow window they follow one another, and on a
@@ -106,7 +92,6 @@ export function WeekView({
                 <li
                   key={`${event.itemId} ${event.occurrenceKey}`}
                   className={styles.slot}
-                  onMouseDown={putBack}
                   style={
                     {
                       "--top": place.top,
@@ -116,7 +101,11 @@ export function WeekView({
                     } as CSSProperties
                   }
                 >
-                  <EventCard event={event} date={date} />
+                  <EventCard
+                    event={event}
+                    date={date}
+                    href={eventHref(event.itemId, "calendar", days[0])}
+                  />
                 </li>
               ))}
               {slots.length === 0 && <li className={styles.none}>No events</li>}

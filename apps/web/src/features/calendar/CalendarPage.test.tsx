@@ -125,7 +125,7 @@ test("has seven labelled lists, each day's events in the order given", async () 
   ];
   open();
 
-  await screen.findByRole("article", { name: /First/ });
+  await screen.findByRole("link", { name: /First/ });
   const lists = screen.getAllByRole("list");
   expect(lists.map((list) => list.getAttribute("aria-label"))).toEqual([
     "Monday 4 January",
@@ -138,7 +138,7 @@ test("has seven labelled lists, each day's events in the order given", async () 
   ]);
   expect(
     within(lists[0]!)
-      .getAllByRole("article")
+      .getAllByRole("link")
       .map((one) => one.getAttribute("aria-label")),
   ).toEqual([
     "First, Monday 4 January, 09:00–09:30",

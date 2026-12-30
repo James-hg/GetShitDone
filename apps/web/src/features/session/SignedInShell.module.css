@@ -19,7 +19,8 @@
 
 .main {
   grid-area: main;
-  padding: 0 1rem;
+  /* Room to scroll the last lines out from under the Undo message. */
+  padding: 0 1rem 5rem;
 }
 
 .nav {

@@ -7,6 +7,7 @@ export type Field<Name extends string> = {
   autoComplete: string;
   emptyMessage: string;
   hint?: string;
+  optional?: boolean;
 };
 
 export type Errors<Name extends string> = Partial<Record<Name, string[]>>;
@@ -16,12 +17,17 @@ export function TextField<Name extends string>({
   messages,
   idPrefix = "",
   defaultValue,
+  value,
+  onChange,
 }: {
   field: Field<Name>;
   messages?: string[];
   // Needed where a page has more than one form with the same field names.
   idPrefix?: string;
   defaultValue?: string;
+  // Given together, where the form holds what has been typed.
+  value?: string;
+  onChange?: (value: string) => void;
 }) {
   const id = `${idPrefix}${field.name}`;
   const hintId = field.hint ? `${id}-hint` : undefined;
@@ -35,8 +41,10 @@ export function TextField<Name extends string>({
         name={field.name}
         type={field.type}
         defaultValue={defaultValue}
+        value={value}
+        onChange={onChange && ((event) => onChange(event.target.value))}
         autoComplete={field.autoComplete}
-        required
+        required={!field.optional}
         aria-invalid={messages ? true : undefined}
         aria-describedby={
           [hintId, errorId].filter(Boolean).join(" ") || undefined

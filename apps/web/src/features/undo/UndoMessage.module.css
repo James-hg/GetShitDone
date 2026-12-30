@@ -1,0 +1,34 @@
+/* Nothing to see, and no place taken in the frame's layout. */
+.empty {
+  position: absolute;
+}
+
+.empty p {
+  margin: 0;
+}
+
+/* Along the bottom, above the navigation of a narrow window. */
+.message {
+  position: fixed;
+  z-index: 3;
+  right: 0.5rem;
+  bottom: 4rem;
+  left: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 1rem;
+  border: 1px solid;
+  border-radius: 0.25rem;
+  background: Canvas;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 48rem) {
+  .message {
+    bottom: 0.5rem;
+    left: auto;
+    max-width: 24rem;
+  }
+}

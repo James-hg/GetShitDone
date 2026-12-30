@@ -119,8 +119,8 @@
     top: var(--head);
   }
 
-  /* The title and category take one line each. The times may take more. */
-  .slot > * > * > :nth-child(odd) {
+  /* The times, second, may take more than one line. The rest take one each. */
+  .slot > * > * > :not(:nth-child(2)) {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;

@@ -98,7 +98,9 @@ const weekName = (page: Page) => page.getByRole("heading", { level: 2 });
 const dayHeadings = (page: Page) => page.getByRole("heading", { level: 3 });
 const day = (page: Page, name: string) => page.getByRole("list", { name });
 const todays = (page: Page) => day(page, "Today's events");
-const cards = (page: Page) => page.getByRole("main").getByRole("article");
+// Every event is a link in one of the day's lists.
+const cards = (page: Page) =>
+  page.getByRole("main").getByRole("list").getByRole("link");
 const card = (page: Page, title: string) =>
   cards(page).filter({ hasText: title });
 const alert = (page: Page) => page.getByRole("main").getByRole("alert");
@@ -106,7 +108,7 @@ const retry = (page: Page) => page.getByRole("button", { name: "Try again" });
 
 const namesIn = (page: Page, list: string) =>
   day(page, list)
-    .getByRole("article")
+    .getByRole("link")
     .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
 
 // Follows the main navigation, and waits until the page has taken over.
@@ -142,7 +144,7 @@ async function box(page: Page, title: string) {
 async function hoursOf(page: Page, list: string, title: string) {
   const column = (await day(page, list).boundingBox())!;
   const drawn = (await day(page, list)
-    .getByRole("article", { name: title })
+    .getByRole("link", { name: title })
     .boundingBox())!;
   const hour = column.height / 24;
   return {
@@ -191,7 +193,7 @@ test("1: today's lecture appears once on each page", async ({
   await expect(page.getByText("Monday 4 January 2027")).toBeVisible();
   for (const list of ["Today's events", "Monday 4 January"]) {
     if (list === "Monday 4 January") await follow(page, "Calendar");
-    await expect(day(page, list).getByRole("article")).toHaveCount(1);
+    await expect(day(page, list).getByRole("link")).toHaveCount(1);
     await expect(cards(page)).toHaveCount(1);
     await expect(cards(page)).toHaveAttribute("aria-label", LECTURE);
     for (const words of ["Java lecture", "09:00–11:00", "School"]) {
@@ -230,7 +232,7 @@ test("2: an event added from Today or Calendar is there on return", async ({
   await addEvent(page, "Java lecture", "2027-01-04");
 
   await expect(heading(page, "Today")).toBeVisible();
-  await expect(todays(page).getByRole("article")).toHaveText(
+  await expect(todays(page).getByRole("link")).toHaveText(
     /Java lecture.*10:00–11:00/,
   );
   await follow(page, "Calendar");
@@ -241,9 +243,9 @@ test("2: an event added from Today or Calendar is there on return", async ({
 
   await expect(page).toHaveURL("/calendar?week=2027-02-08");
   await expect(weekName(page)).toHaveText("8 to 14 February 2027");
-  await expect(
-    day(page, "Wednesday 10 February").getByRole("article"),
-  ).toHaveText(/Lab/);
+  await expect(day(page, "Wednesday 10 February").getByRole("link")).toHaveText(
+    /Lab/,
+  );
   expect(await marked(page)).toBe(true);
 });
 
@@ -336,7 +338,7 @@ test("4: an event past midnight is on both days", async ({ page, request }) => {
     ["Tuesday 5 January", 23, 24],
     ["Wednesday 6 January", 0, 1],
   ] as const) {
-    const one = day(page, list).getByRole("article");
+    const one = day(page, list).getByRole("link");
     await expect(one).toHaveAttribute(
       "aria-label",
       `Night shift, ${list}, ${words}`,
@@ -400,16 +402,15 @@ test("5: of three events, the two that overlap stand side by side", async ({
   expect(c.width).toBeGreaterThan(a.width * 1.8);
   for (const title of ["Alpha", "Bravo", "Charlie"]) {
     expect(await uncovered(page, title)).toBe(true);
-    await card(page, title).click();
+    await card(page, title).focus();
     await expect(card(page, title)).toBeFocused();
-    // Selected, it has the day's full width. Clicking it again puts it back.
+    // With focus, it has the day's full width. Without, it goes back.
     expect((await box(page, title)).width).toBeCloseTo(c.width, 0);
-    await card(page, title).click();
-    await expect(card(page, title)).not.toBeFocused();
+    await card(page, title).blur();
   }
 });
 
-test("a selected card can be put back when it hides another", async ({
+test("a click on a box inside a longer one opens the one clicked", async ({
   page,
   request,
 }) => {
@@ -419,19 +420,18 @@ test("a selected card can be put back when it hides another", async ({
     monday("Inside", "10:00", "11:00"),
   );
   await openWeek(page);
+  const { items } = await stored(request);
   const inside = await box(page, "Inside");
-  const middle = [
+
+  await page.mouse.click(
     inside.x + inside.width / 2,
     inside.y + inside.height / 2,
-  ] as const;
+  );
 
-  await card(page, "Long").click();
-  expect(await uncovered(page, "Inside")).toBe(false);
-  await page.mouse.click(...middle);
-  await expect(card(page, "Long")).not.toBeFocused();
-  await page.mouse.click(...middle);
-
-  await expect(card(page, "Inside")).toBeFocused();
+  const clicked = items.find((one) => one.title === "Inside")!;
+  await expect(page).toHaveURL(
+    `/events/${clicked.id}?from=calendar&week=2027-01-04`,
+  );
 });
 
 test("a very short event is tall enough to read and select", async ({
@@ -451,9 +451,9 @@ test("a very short event is tall enough to read and select", async ({
       ratio: 1,
     });
     expect(await uncovered(page, title)).toBe(true);
-    await card(page, title).click();
+    await card(page, title).focus();
     await expect(card(page, title)).toBeFocused();
-    await card(page, title).click();
+    await card(page, title).blur();
   }
 });
 
@@ -614,11 +614,11 @@ test("7: a week across a year boundary has seven right dates", async ({
     "Sun 3 Jan",
   ]);
   await expect(
-    day(page, "Thursday 31 December").getByRole("article"),
+    day(page, "Thursday 31 December").getByRole("link"),
   ).toContainText("Old year");
-  await expect(
-    day(page, "Friday 1 January").getByRole("article"),
-  ).toContainText("New year");
+  await expect(day(page, "Friday 1 January").getByRole("link")).toContainText(
+    "New year",
+  );
   await expect(cards(page)).toHaveCount(2);
 });
 
@@ -655,7 +655,7 @@ for (const [change, monday_, headings, sunday, at] of [
     await expect(dayHeadings(page)).toHaveText(
       headings.map((date, index) => `${names[index]} ${date}`),
     );
-    await expect(day(page, at).getByRole("article")).toHaveCount(2);
+    await expect(day(page, at).getByRole("link")).toHaveCount(2);
     await expect(cards(page)).toHaveCount(2);
     const drawn = await hoursOf(page, at, "Before");
     expect(drawn.from).toBeCloseTo(0.5, 1);
@@ -973,7 +973,7 @@ for (const [layout, viewport] of [
         await page.keyboard.press(tabKey(browserName));
         // Past anything that can be focused only to be scrolled.
         const onCard = () =>
-          page.evaluate(() => document.activeElement?.tagName === "ARTICLE");
+          page.evaluate(() => document.activeElement?.matches("li a") ?? false);
         if (!(await onCard())) await page.keyboard.press(tabKey(browserName));
 
         const focused = page.locator(":focus");
