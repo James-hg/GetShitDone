@@ -15,7 +15,9 @@ record OccurrenceResponse(
     String endAt,
     String timezone,
     String startLocal,
-    String endLocal) {
+    String endLocal,
+    String location,
+    long version) {
 
   private static final DateTimeFormatter TO_THE_MINUTE =
       DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm");
@@ -35,7 +37,9 @@ record OccurrenceResponse(
         WITH_OFFSET.format(occurrence.endAt()),
         occurrence.timezone().getId(),
         TO_THE_MINUTE.format(occurrence.startLocal()),
-        TO_THE_MINUTE.format(occurrence.endLocal()));
+        TO_THE_MINUTE.format(occurrence.endLocal()),
+        occurrence.location(),
+        occurrence.version());
   }
 
   /** Titles are private, so they stay out of logs. */

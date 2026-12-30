@@ -6,6 +6,7 @@ import com.getshitdone.support.Http;
 import java.sql.Connection;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
@@ -73,6 +74,9 @@ class SaveOnceTest extends ItemTest {
     "startLocal,           2027-01-04T09:00:00",
     "endLocal,             2027-01-04T11:01",
     "countsTowardWorkload, false",
+    "blocksAvailability,   true",
+    "description,          Notes",
+    "location,             Room 1",
     "type,                 TASK"
   })
   void theSameKeyWithOtherDetailsIsRefused(String field, String value) {
@@ -162,7 +166,7 @@ class SaveOnceTest extends ItemTest {
     var school = categoryId(sam, "School");
     var event = event("categoryId", school);
     var first = save(sam, key, event);
-    assertThat(sam.delete(CATEGORIES + "/" + school).status()).isEqualTo(204);
+    assertThat(sam.delete(CATEGORIES + "/" + school).status()).isEqualTo(200);
 
     var again = save(sam, key, event);
 
@@ -176,9 +180,9 @@ class SaveOnceTest extends ItemTest {
   void aRepeatDoesNotBringBackADeletedEvent() {
     var sam = sam();
     var key = UUID.randomUUID();
-    save(sam, key, event());
-    // There is no endpoint for this until wave 4.
-    jdbc.sql("delete from calendar_items").update();
+    var saved = save(sam, key, event());
+    var deleted = sam.delete(saved.header("Location"), Map.of("If-Match", "\"0\""));
+    assertThat(deleted.status()).isEqualTo(200);
 
     assertProblem(save(sam, key, event()), 409, "ALREADY_SAVED");
     assertThat(count("calendar_items")).isZero();
@@ -204,7 +208,7 @@ class SaveOnceTest extends ItemTest {
         waitUntilBlocked(2);
         holder.commit();
       }
-      assertThat(deleting.get().status()).isEqualTo(204);
+      assertThat(deleting.get().status()).isEqualTo(200);
       assertThat(saving.get().status()).isEqualTo(201);
     } finally {
       stopPausing();
@@ -236,7 +240,7 @@ class SaveOnceTest extends ItemTest {
         waitUntilBlocked(2);
         holder.commit();
       }
-      assertThat(deleting.get().status()).isEqualTo(204);
+      assertThat(deleting.get().status()).isEqualTo(200);
       assertThat(fieldErrors(saving.get())).containsExactly("categoryId UNKNOWN");
     } finally {
       stopPausing();

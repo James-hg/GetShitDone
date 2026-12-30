@@ -135,6 +135,28 @@ class SecretsInLogsTest extends IntegrationTest {
         .doesNotContain(TITLE);
   }
 
+  @Test
+  void changingDeletingAndUndoingLogNoTitleDescriptionOrLocation(CapturedOutput output) {
+    turnUp(LOGGERS.stream().filter(name -> !name.equals("org.hibernate.orm.jdbc.bind")).toList());
+    var browser = registeredAndLoggedIn();
+    var key = Map.of("Idempotency-Key", UUID.randomUUID().toString());
+    var path = browser.post(ITEMS, event(), key).header("Location");
+    var change =
+        Http.json(Map.of("description", "Words-nobody-else", "location", "Room-nobody-else"));
+
+    var changed = browser.patch(path, change, Map.of("If-Match", "\"0\""));
+    assertThat(changed.status()).isEqualTo(200);
+    var deleted = browser.delete(path, Map.of("If-Match", "\"1\""));
+    assertThat(deleted.status()).isEqualTo(200);
+    var undo = Http.json(Map.of("token", deleted.<String>read("$.undo.token")));
+    assertThat(browser.post("/api/v1/undo", undo).status()).isEqualTo(204);
+
+    assertThat(output.getAll())
+        .as("the capture works, and request and response bodies are being logged")
+        .contains("ItemChangeRequest[redacted]", "ItemResponse[id=")
+        .doesNotContain(TITLE, "Words-nobody-else", "Room-nobody-else");
+  }
+
   /** PostgreSQL's error for a refused row quotes the whole row. */
   @Test
   void aDatabaseErrorLogsNoTitle(CapturedOutput output) {

@@ -102,6 +102,19 @@ class JpaCategoryRepository implements CategoryRepository {
   }
 
   @Override
+  public Optional<Category> hold(OwnerId owner, UUID id) {
+    var held =
+        entities
+            .createNativeQuery(
+                "select 1 from categories where owner_id = :owner and id = :id for key share")
+            .setParameter("owner", owner.value())
+            .setParameter("id", id)
+            .getResultList();
+    // Read afterwards, so that what is returned is what is held.
+    return held.isEmpty() ? Optional.empty() : find(owner, id);
+  }
+
+  @Override
   public boolean delete(OwnerId owner, UUID id) {
     return entities
             .createQuery("delete from CategoryEntity c where c.ownerId = :owner and c.id = :id")

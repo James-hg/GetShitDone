@@ -16,6 +16,10 @@ public class Failure extends RuntimeException {
     NOT_FOUND,
     /** What was asked for clashes with what was done before. */
     CONFLICT,
+    /** What was asked for was made from a version that has been replaced. */
+    OUT_OF_DATE,
+    /** A change did not say which version it was made from. */
+    VERSION_MISSING,
     /** It is not known who is asking. */
     UNAUTHENTICATED,
     /** Asking is allowed again later. */

@@ -47,10 +47,25 @@ public final class Browser {
   }
 
   public Http.Reply delete(String path) {
+    return delete(path, Map.of());
+  }
+
+  public Http.Reply delete(String path, Map<String, String> extra) {
     if (csrfToken() == null) {
       get("/api/v1/me");
     }
-    return send("DELETE", path, headers(), null);
+    var headers = headers();
+    headers.putAll(extra);
+    return send("DELETE", path, headers, null);
+  }
+
+  public Http.Reply patch(String path, String body, Map<String, String> extra) {
+    if (csrfToken() == null) {
+      get("/api/v1/me");
+    }
+    var headers = headers();
+    headers.putAll(extra);
+    return send("PATCH", path, headers, body);
   }
 
   public Http.Reply logIn(String email, String password) {

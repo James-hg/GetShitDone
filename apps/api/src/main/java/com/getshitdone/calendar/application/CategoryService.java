@@ -19,11 +19,14 @@ public class CategoryService {
 
   private final CategoryRepository categories;
   private final ItemRepository items;
+  private final UndoRecords undos;
   private final Clock clock;
 
-  CategoryService(CategoryRepository categories, ItemRepository items, Clock clock) {
+  CategoryService(
+      CategoryRepository categories, ItemRepository items, UndoRecords undos, Clock clock) {
     this.categories = categories;
     this.items = items;
+    this.undos = undos;
     this.clock = clock;
   }
 
@@ -85,16 +88,24 @@ public class CategoryService {
   /**
    * Deletes a category. Its items stay, without a category.
    *
+   * @return what undoes it
    * @throws Failure {@code NOT_FOUND}
    */
   @Transactional
-  public void delete(OwnerId owner, UUID id) {
+  public UndoOffer delete(OwnerId owner, UUID id) {
+    var now = clock.instant();
+    undos.forget(owner, now.minus(UndoRecords.KEPT_FOR));
     // Locked first, so that an item being saved is either seen below or finds no category.
     if (!categories.lock(owner, id)) {
       throw notFound();
     }
+    var after = items.lockInCategory(owner, id);
+    after.replaceAll((item, version) -> version + 1);
+    var token = UUID.randomUUID();
+    undos.keep(owner, token, null, id, after, now);
     items.detachCategory(owner, id);
     categories.delete(owner, id);
+    return UndoOffer.fresh(token);
   }
 
   private static Failure nameTaken() {

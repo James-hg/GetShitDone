@@ -4,6 +4,7 @@ import com.getshitdone.calendar.domain.CalendarItem;
 import com.getshitdone.shared.OwnerId;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -19,6 +20,24 @@ public interface ItemRepository {
 
   /** Empty means that this owner has no such item. */
   Optional<CalendarItem> find(OwnerId owner, UUID id);
+
+  /**
+   * Reads the current item and holds it until the transaction ends. Empty means that this owner has
+   * no such item. Read it through nothing else first in the same transaction.
+   */
+  Optional<CalendarItem> lock(OwnerId owner, UUID id);
+
+  /**
+   * Holds the items of a category until the transaction ends, taken by id, and returns the version
+   * of each.
+   */
+  Map<UUID, Long> lockInCategory(OwnerId owner, UUID categoryId);
+
+  /** Saves over an item, only after {@link #lock}. Returns the item as stored. */
+  CalendarItem update(OwnerId owner, CalendarItem item);
+
+  /** Only after {@link #lock}. */
+  void delete(OwnerId owner, UUID id);
 
   /**
    * The items that could overlap the dates, in any zone: those that start before {@code to} plus

@@ -99,8 +99,13 @@ public final class Http {
   }
 
   public CompletableFuture<Reply> postAsync(String path, Map<String, String> headers, String body) {
+    return sendAsync("POST", path, headers, body);
+  }
+
+  public CompletableFuture<Reply> sendAsync(
+      String method, String path, Map<String, String> headers, String body) {
     return CLIENT
-        .sendAsync(request("POST", path, headers, body), bodyAsText())
+        .sendAsync(request(method, path, headers, body), bodyAsText())
         .thenApply(Reply::new);
   }
 

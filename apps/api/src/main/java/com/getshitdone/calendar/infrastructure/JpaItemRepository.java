@@ -6,6 +6,9 @@ import com.getshitdone.shared.OwnerId;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -53,6 +56,60 @@ class JpaItemRepository implements ItemRepository {
         .stream()
         .findFirst()
         .map(ItemEntity::toItem);
+  }
+
+  @Override
+  @SuppressWarnings("unchecked")
+  public Optional<CalendarItem> lock(OwnerId owner, UUID id) {
+    // Native, because a deletion needs "for update".
+    List<ItemEntity> rows =
+        entities
+            .createNativeQuery(
+                "select * from calendar_items where owner_id = :owner and id = :id for update",
+                ItemEntity.class)
+            .setParameter("owner", owner.value())
+            .setParameter("id", id)
+            .getResultList();
+    return rows.stream().findFirst().map(ItemEntity::toItem);
+  }
+
+  @Override
+  @SuppressWarnings("unchecked")
+  public Map<UUID, Long> lockInCategory(OwnerId owner, UUID categoryId) {
+    List<Object[]> rows =
+        entities
+            .createNativeQuery(
+                "select id, version from calendar_items"
+                    + " where owner_id = :owner and category_id = :category order by id for update")
+            .setParameter("owner", owner.value())
+            .setParameter("category", categoryId)
+            .getResultList();
+    var versions = new LinkedHashMap<UUID, Long>();
+    rows.forEach(row -> versions.put((UUID) row[0], ((Number) row[1]).longValue()));
+    return versions;
+  }
+
+  @Override
+  public CalendarItem update(OwnerId owner, CalendarItem item) {
+    var entity = locked(owner, item.id());
+    entity.set(item);
+    entities.flush();
+    return entity.toItem();
+  }
+
+  @Override
+  public void delete(OwnerId owner, UUID id) {
+    entities.remove(locked(owner, id));
+    entities.flush();
+  }
+
+  /** The row that {@link #lock} read, which Hibernate still holds. */
+  private ItemEntity locked(OwnerId owner, UUID id) {
+    var entity = entities.find(ItemEntity.class, id);
+    if (entity == null || !entity.belongsTo(owner.value())) {
+      throw new IllegalStateException("Only a locked item of the owner can be written");
+    }
+    return entity;
   }
 
   @Override

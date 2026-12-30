@@ -69,7 +69,10 @@ public class CreateItemService {
             command.startLocal().value(),
             command.endLocal().value(),
             category,
-            command.countsTowardWorkload());
+            command.countsTowardWorkload(),
+            command.blocksAvailability(),
+            command.description(),
+            command.location());
     // Empty if the category was deleted since it was found.
     return items
         .insert(owner, item, clock.instant())

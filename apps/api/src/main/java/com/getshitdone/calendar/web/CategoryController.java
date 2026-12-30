@@ -51,9 +51,8 @@ class CategoryController {
         service.change(owner, id, body.name(), body.color(), body.countsTowardWorkload()));
   }
 
-  @DeleteMapping("/api/v1/categories/{id}")
-  @ResponseStatus(HttpStatus.NO_CONTENT)
-  void delete(@CurrentOwner OwnerId owner, @PathVariable UUID id) {
-    service.delete(owner, id);
+  @DeleteMapping(path = "/api/v1/categories/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
+  DeletedResponse delete(@CurrentOwner OwnerId owner, @PathVariable UUID id) {
+    return new DeletedResponse(UndoResponse.of(service.delete(owner, id)));
   }
 }

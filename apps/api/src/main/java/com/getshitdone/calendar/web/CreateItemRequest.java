@@ -11,7 +11,10 @@ record CreateItemRequest(
     String startLocal,
     String endLocal,
     String categoryId,
-    Boolean countsTowardWorkload) {
+    Boolean countsTowardWorkload,
+    Boolean blocksAvailability,
+    String description,
+    String location) {
 
   /** Titles are private, so they stay out of logs. */
   @Override
