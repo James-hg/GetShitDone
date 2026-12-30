@@ -544,9 +544,11 @@ components:
         type:
           type: string
           enum: [EVENT]
+          description: Missing is `REQUIRED`. Anything else is `INVALID_FORMAT`
         title:
           type: string
-          description: Trimmed by the server. 1 to 255 characters
+          description: Trimmed by the server. 1 to 255 characters, without line breaks or other
+            control characters
         timezone:
           type: string
           description: A region name such as `America/Vancouver`
@@ -691,7 +693,7 @@ components:
             - TIME_DOES_NOT_EXIST
         suggestion:
           type: string
-          description: Only with `TIME_DOES_NOT_EXIST`. The nearest later time that exists, in the
-            same form as the field, such as `2027-03-14T03:30`
+          description: Only with `TIME_DOES_NOT_EXIST`. The time moved later by as
+            much as the clocks skip, in the same form as the field, such as `2027-03-14T03:30`
         message:
           type: string

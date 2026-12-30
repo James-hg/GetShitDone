@@ -25,10 +25,10 @@ Repeating events, changing or deleting items, anything in `apps/web`.
 
 ## Rules that are easy to miss
 
-- **The database may return too many, never too few.** It reads a day extra on each side of the dates, and Java filters exactly.
+- **The database may return too many, never too few.** It takes `start_local < to + 2 days` and `start_local + duration > from - 2 days`, and Java filters exactly. Two days, because zones can be 26 hours apart. The duration, because a long event may have started weeks ago.
 - **Compare instants**, using the first moment of a date in the requested zone. That is not always midnight.
 - **`startAt` and `endAt` are written in the requested zone**, always with seconds.
-- **The limit counts exact results.** Refuse more than 5,000. Do not cut them short, and do not load an unlimited number to find out.
+- **The limit counts exact results.** Refuse more than 5,000. Do not cut them short. Read in steps and stop at the 5,001st exact result, so that memory stays bounded.
 - **`occurrenceKey`** is `once` for now.
 
 ## Acceptance
@@ -40,14 +40,15 @@ Repeating events, changing or deleting items, anything in `apps/web`.
 | 3 | An event from 23:00 to 01:00 | Each of its two days is asked for alone | It appears in both, once each |
 | 4 | An event ending at midnight, and one starting at midnight | The day between them is asked for | Neither appears |
 | 5 | Events near the edges, in `Pacific/Kiritimati` and `Etc/GMT+12` | The week is asked for in each other's zone | Exactly those that overlap appear |
-| 6 | An event lasting ten days | A day in its middle is asked for | It appears |
-| 7 | Sam's events | Ana asks for the same week | None of them appear |
-| 8 | Several events | | Ordered by start, then end, then title |
-| 9 | 62 days, then 63, 0 and -1 | | 200, then 422 `OUT_OF_RANGE` on `to` |
-| 10 | Zone `+02:00`, a date that is not a date, a missing parameter | | 422 on `zone`, 400 and 400 |
-| 11 | 5,000 events, then 5,001 | | 200 with all, then 422 `TOO_MANY_RESULTS` |
-| 12 | Toronto on 14 March and 7 November 2027 | The day is asked for | Events at its edges are right, though the day has 23 or 25 hours |
-| 13 | Nobody is logged in | | 401 |
+| 6 | An event at 01:00 on 12 January 2027 in `Pacific/Kiritimati` | 4 to 11 January is asked for in `Etc/GMT+12` | It appears. It starts an hour before the range ends |
+| 7 | An event lasting ten days | A day in its middle is asked for | It appears |
+| 8 | Sam's events | Ana asks for the same week | None of them appear |
+| 9 | Several events | | Ordered by start, then end, then title |
+| 10 | 62 days, then 63, 0 and -1 | | 200, then 422 `OUT_OF_RANGE` on `to` |
+| 11 | Zone `+02:00`, a date that is not a date, a missing parameter | | 422 on `zone`, 400 and 400 |
+| 12 | 5,000 events, then 5,001 | | 200 with all, then 422 `TOO_MANY_RESULTS` |
+| 13 | Toronto on 14 March and 7 November 2027 | The day is asked for | Events at its edges are right, though the day has 23 or 25 hours |
+| 14 | Nobody is logged in | | 401 |
 
 ## Commands and return
 

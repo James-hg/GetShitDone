@@ -109,7 +109,7 @@ A skipped time returns `TIME_DOES_NOT_EXIST` on `startLocal` or `endLocal`, with
 
 - **Another person's category cannot be attached**, even by a bug. The foreign key covers owner and category together. Tested: the database refuses it.
 - **Deleting a category** keeps its events, removes the category from them and raises their versions, in one transaction. It locks the category first. Tested against an event being saved at the same moment: the event survived without the category.
-- **Finding a week:** the index is on owner and local start. The query reads one extra day on each side, and Java then filters exactly, as ADR 0002 decided. With 20,000 events for one person, the slowest plan took 1.5 ms on James's Mac. The free database will be slower, and OPS-01 measures it.
+- **Finding a week:** the index is on owner and local start. The query takes events that start before the last date plus two days, and whose start plus duration is after the first date minus two days. Java then filters exactly, as ADR 0002 decided. With 20,000 events for one person, the slowest plan took 1.5 ms on James's Mac. The free database will be slower, and OPS-01 measures it.
 
 ## 7. The week grid: ours or a library?
 
@@ -148,7 +148,7 @@ The week starts on Monday, and Calendar opens on the current week.
 | `RetryRecords.claim(OwnerId, IdempotencyKey, digest, now)` | Returns new, replay with the item id, or different content. One `INSERT … ON CONFLICT DO NOTHING`, so the database decides |
 | `RetryRecords.complete(OwnerId, IdempotencyKey, UUID itemId)` | Same transaction as the insert |
 | `ItemRepository.find(OwnerId, UUID)` | Empty means "not found for this owner" |
-| `ItemRepository.findStartingNear(OwnerId, LocalDateTime from, LocalDateTime to, int limit)` | Widened by a day on each side. May return too many, never too few |
+| `ItemRepository.findNear(OwnerId, LocalDate from, LocalDate to)` | Widened by two days on each side, and by each event's duration. May return too many, never too few |
 | `DateWindow.of(LocalDate from, LocalDate to, ZoneId zone)` | Domain. 1 to 62 days. Gives the exact start and end instants |
 | `Occurrence.of(CalendarItem, DateWindow)` | Domain. Empty if the item is outside the window. An item ending exactly when the window starts is outside |
 
