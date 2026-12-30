@@ -82,6 +82,7 @@ The handoff calls the HTTP layer "API". It is named `web` here because "API" cou
 |---|---|
 | `OwnerId` | Every module scopes its data by owner |
 | `Failure` | Every module reports business failures, and one translator turns them into HTTP |
+| `RegionZone` | `preferences` and `calendar` both check time zone names |
 | `shared.web`: `@CurrentOwner`, the failure translator, request id | Every controller needs them. `domain` may not import this sub-package |
 
 Nothing else enters `shared` until two modules need it.
@@ -276,7 +277,7 @@ Rules 1 to 6 are enforced since ENV-01A, rules 8 to 10 since ID-01A, and rule 7 
 | 2 | **Older Java gets this wrong.** JDK 24.0.2 and 25.0.1 on James's Mac carry 2025b rules. They treat `-08:00` as correct and `-07:00` as invalid | Use JDK 25.0.4 or later, the first Java 25 update carrying 2026b ([OpenJDK source](https://github.com/openjdk/jdk25u/blob/jdk-25.0.4-ga/src/java.base/share/data/tzdata/VERSION)). CI asserts that Vancouver is `-07:00` on 4 January 2027 |
 | 3 | ID-01 must prove that initial data rolls back, but settings and categories arrive in PREF-01 | ID-01 proves rollback with the account, invitation and onboarding row. PREF-01 adds its two calls and extends the test |
 | 4 | A retried `POST /subscriptions` cannot return its one-time URL again, because only a digest is stored | Exempt it from replay. ARCH-06 defines what the client sees |
-| 5 | A category has a "workload default" and so does each item type. Which wins is unstated | Suggested order: explicit value, category, type. Types with a fixed rule ignore both. ARCH-02 decides |
+| 5 | A category has a "workload default" and so does each item type. Which wins is unstated | Decided in the [wave 3 design](design/wave-3-first-event.md): explicit value, category, type. Types with a fixed rule ignore both |
 
 ## 9. Open questions
 
@@ -284,6 +285,7 @@ Rules 1 to 6 are enforced since ENV-01A, rules 8 to 10 since ID-01A, and rule 7 
 
 - 23 December 2026: ARCH-01 accepted, including separate domain and JPA classes.
 - 27 December 2026: the [wave 1 design](design/wave-1-accounts.md) for accounts, and one origin for web and API.
+- 29 December 2026: the [wave 3 design](design/wave-3-first-event.md) for creating an event and seeing it in Today and Week.
 - 23 December 2026: a saved 09:00 lecture stays at 09:00 local time when clock rules change. [ADR 0002](adr/0002-local-time-is-the-record.md).
 
 **For later design tickets**

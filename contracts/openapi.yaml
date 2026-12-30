@@ -269,7 +269,142 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /items:
+    post:
+      operationId: createItem
+      summary: Save a new event
+      description: |
+        Sending the same `Idempotency-Key` and the same details again returns the first item, with
+        201 as before. The same key with different details is 409 `ALREADY_SAVED`. A refused request
+        does not use up its key. Keys are remembered for 24 hours.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: A random UUID, one for each form. Missing or malformed is 400
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewItem"
+            example:
+              type: EVENT
+              title: Java lecture
+              timezone: America/Vancouver
+              startLocal: 2027-01-04T09:00
+              endLocal: 2027-01-04T11:00
+              categoryId: 5f0c8a52-6d0f-4f0e-9a55-0c5d3c1f7b11
+      responses:
+        "201":
+          description: The saved item
+          headers:
+            Location:
+              description: Such as `/api/v1/items/{id}`
+              schema:
+                type: string
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Item"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "409":
+          description: "`ALREADY_SAVED`"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          $ref: "#/components/responses/InvalidFields"
+
+  /items/{id}:
+    get:
+      operationId: getItem
+      summary: One item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The item
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Item"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /occurrences:
+    get:
+      operationId: listOccurrences
+      summary: What appears between two dates
+      description: |
+        Everything that overlaps the dates, by start, then end, then title. Something that ends
+        exactly as the first date begins, or starts exactly as the last one ends, is left out.
+        A range of no days, or of more than 62, is `OUT_OF_RANGE` on `to`. An unknown zone is
+        `INVALID_FORMAT` on `zone`. More than 5,000 results is `TOO_MANY_RESULTS`.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: The first date
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          description: The date after the last one
+          schema:
+            type: string
+            format: date
+        - name: zone
+          in: query
+          required: true
+          description: The region name of the device's zone. The dates and every `startAt` and `endAt`
+            are in it
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The occurrences
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Occurrence"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "422":
+          description: "`INVALID_FIELDS` or `TOO_MANY_RESULTS`"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+
 components:
+  headers:
+    ETag:
+      description: The item's version, in quotes. It changes whenever the item does
+      schema:
+        type: string
+
   securitySchemes:
     session:
       type: apiKey
@@ -402,6 +537,121 @@ components:
         countsTowardWorkload:
           type: [boolean, "null"]
 
+    NewItem:
+      type: object
+      required: [type, title, timezone, startLocal, endLocal]
+      properties:
+        type:
+          type: string
+          enum: [EVENT]
+        title:
+          type: string
+          description: Trimmed by the server. 1 to 255 characters
+        timezone:
+          type: string
+          description: A region name such as `America/Vancouver`
+        startLocal:
+          type: string
+          description: Date and time as on a clock in `timezone`, without an offset, in whole minutes,
+            such as `2027-01-04T09:00`. From the year 2000 to 2100. A time that happens twice means
+            the earlier one. A time the clocks skip is `TIME_DOES_NOT_EXIST`
+        endLocal:
+          type: string
+          description: As `startLocal`. `NOT_AFTER_START` if it is not later
+        categoryId:
+          type: [string, "null"]
+          format: uuid
+          description: "`UNKNOWN` if the account has no such category"
+        countsTowardWorkload:
+          type: [boolean, "null"]
+          description: Omitted or null takes the category's setting, or false without a category
+
+    Item:
+      type: object
+      required:
+        - id
+        - type
+        - title
+        - timezone
+        - startLocal
+        - endLocal
+        - startAt
+        - endAt
+        - categoryId
+        - countsTowardWorkload
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [EVENT]
+        title:
+          type: string
+        timezone:
+          type: string
+        startLocal:
+          type: string
+        endLocal:
+          type: string
+        startAt:
+          type: string
+          format: date-time
+          description: In the item's own zone, such as `2027-01-04T09:00:00-07:00`
+        endAt:
+          type: string
+          format: date-time
+        categoryId:
+          type: [string, "null"]
+          format: uuid
+        countsTowardWorkload:
+          type: boolean
+
+    Occurrence:
+      type: object
+      required:
+        - itemId
+        - occurrenceKey
+        - type
+        - title
+        - categoryId
+        - startAt
+        - endAt
+        - timezone
+        - startLocal
+        - endLocal
+      properties:
+        itemId:
+          type: string
+          format: uuid
+        occurrenceKey:
+          type: string
+          description: Tells the occurrences of one item apart. Do not read a meaning into it
+        type:
+          type: string
+          enum: [EVENT]
+        title:
+          type: string
+        categoryId:
+          type: [string, "null"]
+          format: uuid
+        startAt:
+          type: string
+          format: date-time
+          description: In the zone that was asked for, always with seconds and an offset, such as
+            `2027-01-04T11:00:00-05:00`. Show its clock reading as it is, without converting
+        endAt:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+          description: The item's own zone
+        startLocal:
+          type: string
+          description: The clock reading in the item's own zone, such as `2027-01-04T09:00`
+        endLocal:
+          type: string
+
     Problem:
       type: object
       required: [status, code, title, fieldErrors, requestId]
@@ -429,6 +679,19 @@ components:
           type: string
         code:
           type: string
-          enum: [REQUIRED, TOO_SHORT, TOO_LONG, INVALID_FORMAT, ALREADY_USED]
+          enum:
+            - REQUIRED
+            - TOO_SHORT
+            - TOO_LONG
+            - INVALID_FORMAT
+            - ALREADY_USED
+            - UNKNOWN
+            - OUT_OF_RANGE
+            - NOT_AFTER_START
+            - TIME_DOES_NOT_EXIST
+        suggestion:
+          type: string
+          description: Only with `TIME_DOES_NOT_EXIST`. The nearest later time that exists, in the
+            same form as the field, such as `2027-03-14T03:30`
         message:
           type: string
